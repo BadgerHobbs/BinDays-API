@@ -44,6 +44,13 @@ internal sealed class NottinghamCityCouncil : GovUkCollectorBase, ICollector
 			Colour = BinColour.Brown,
 			Keys = [ "Garden" ],
 		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Black,
+			Keys = [ "FoodWaste" ],
+			Type = BinType.Caddy,
+		},
 	];
 
 	/// <summary>
