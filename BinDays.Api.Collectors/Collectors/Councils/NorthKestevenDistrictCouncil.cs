@@ -50,6 +50,13 @@ internal sealed partial class NorthKestevenDistrictCouncil : GovUkCollectorBase,
 			Colour = BinColour.Brown,
 			Keys = [ "Brown" ],
 		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Orange,
+			Keys = [ "Food waste" ],
+			Type = BinType.Caddy,
+		},
 	];
 
 	/// <summary>

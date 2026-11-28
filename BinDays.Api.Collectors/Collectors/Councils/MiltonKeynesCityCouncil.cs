@@ -32,7 +32,7 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 		{
 			Name = "General Waste",
 			Colour = BinColour.Black,
-			Keys = [ "Collect Refuse" ],
+			Keys = [ "Collect Refuse", "Collect Communal Refuse" ],
 		},
 		new()
 		{

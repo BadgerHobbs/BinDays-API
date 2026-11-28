@@ -51,6 +51,13 @@ internal sealed partial class StokeOnTrent : GovUkCollectorBase, ICollector
 		},
 		new()
 		{
+			Name = "Paper and Card Recycling",
+			Colour = BinColour.Green,
+			Keys = [ "EMPTY BINS PAPER 44 BOX" ],
+			Type = BinType.Box,
+		},
+		new()
+		{
 			Name = "Garden Waste",
 			Colour = BinColour.Brown,
 			Keys = [ "EMPTY BINS ORG 240 STD" ],

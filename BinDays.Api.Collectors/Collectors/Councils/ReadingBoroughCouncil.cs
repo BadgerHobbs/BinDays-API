@@ -30,7 +30,7 @@ internal sealed class ReadingBoroughCouncil : GovUkCollectorBase, ICollector
 		{
 			Name = "General Waste",
 			Colour = BinColour.Grey,
-			Keys = [ "Domestic Waste Collection Service" ],
+			Keys = [ "Domestic Waste Collection Service", "Bulk Domestic" ],
 		},
 		new()
 		{

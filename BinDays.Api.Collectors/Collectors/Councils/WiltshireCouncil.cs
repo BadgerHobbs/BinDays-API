@@ -56,7 +56,7 @@ internal sealed partial class WiltshireCouncil : GovUkCollectorBase, ICollector
 		{
 			Name = "Glass Recycling",
 			Colour = BinColour.Black,
-			Keys = [ "black box" ],
+			Keys = [ "black box", "Glass recycling" ],
 			Type = BinType.Box,
 		},
 	];

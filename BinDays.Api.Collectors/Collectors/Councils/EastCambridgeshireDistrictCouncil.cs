@@ -52,6 +52,20 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 			Keys = [ "OUTDOOR FOOD CADDY" ],
 			Type = BinType.Caddy,
 		},
+		new()
+		{
+			Name = "Recycling",
+			Colour = BinColour.Clear,
+			Keys = [ "CLEAR BAGS" ],
+			Type = BinType.Bag,
+		},
+		new()
+		{
+			Name = "Garden Waste",
+			Colour = BinColour.Brown,
+			Keys = [ "BROWN BAGS" ],
+			Type = BinType.Bag,
+		},
 	];
 
 	/// <summary>
