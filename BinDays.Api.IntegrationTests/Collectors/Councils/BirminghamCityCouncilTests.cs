@@ -21,6 +21,8 @@ public class BirminghamCityCouncilTests
 	[Theory]
 	[InlineData("B34 6BS")]
 	[InlineData("B34 6BS", "100070502415", 1)]
+	[InlineData("B73 5HH", "100070595951", 1)]
+	[InlineData("B17 0JD", "100071262079", 1)]
 	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(

@@ -29,13 +29,26 @@ internal sealed partial class BirminghamCityCouncil : GovUkCollectorBase, IColle
 		{
 			Name = "Rubbish",
 			Colour = BinColour.Grey,
-			Keys = [ "Household Collection" ],
+			Keys = [ "Rubbish", "Household Collection" ],
 		},
 		new()
 		{
-			Name = "Recycling",
+			Name = "Glass, Plastic & Metal Recycling",
 			Colour = BinColour.Blue,
-			Keys = [ "Recycling Collection" ],
+			Keys = [ "Mixed recycling" ],
+		},
+		new()
+		{
+			Name = "Paper & Cardboard Recycling",
+			Colour = BinColour.Green,
+			Keys = [ "Mixed recycling" ],
+		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Brown,
+			Keys = [ "Food" ],
+			Type = BinType.Caddy,
 		},
 		new()
 		{
@@ -58,10 +71,16 @@ internal sealed partial class BirminghamCityCouncil : GovUkCollectorBase, IColle
 	private static partial Regex AddressRegex();
 
 	/// <summary>
-	/// Regex for the bin days from the data table elements.
+	/// Regex for the bin days from the collection schedules table.
+	/// </summary>
+	[GeneratedRegex(@"<tr>\s*<th scope=""row"">(?<date>[^<]+)</th>\s*<td>(?<service>[^<]+)</td>")]
+	private static partial Regex BinDaysRegex();
+
+	/// <summary>
+	/// Regex for the bin days from the fallback form data table.
 	/// </summary>
 	[GeneratedRegex(@"<tr>\s*<th>(?<service>[^<]+)</th>\s*<td>(?<date>[A-Za-z]{3} \d{2}/\d{2}/\d{4})</td>")]
-	private static partial Regex BinDaysRegex();
+	private static partial Regex FallbackBinDaysRegex();
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
@@ -165,14 +184,14 @@ internal sealed partial class BirminghamCityCouncil : GovUkCollectorBase, IColle
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting token
+		// Prepare client-side request for getting bin days
 		if (clientSideResponse == null)
 		{
 			// Prepare client-side request
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = "https://www.birmingham.gov.uk/xfp/form/619",
+				Url = $"https://www.birmingham.gov.uk/info/50388/check_your_collection_day?postcode={address.Postcode}&uprn={address.Uid}",
 				Method = "GET",
 			};
 
@@ -183,8 +202,60 @@ internal sealed partial class BirminghamCityCouncil : GovUkCollectorBase, IColle
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Process bin days from response, or prepare client-side request for getting fallback token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			// The schedule page does not cover every property (e.g. many flats), so these fall back to the form
+			if (clientSideResponse.Content.Contains("unable to find your rubbish collection schedule"))
+			{
+				// Prepare client-side request
+				var clientSideRequest = new ClientSideRequest
+				{
+					RequestId = 2,
+					Url = "https://www.birmingham.gov.uk/xfp/form/619",
+					Method = "GET",
+				};
+
+				return new GetBinDaysResponse
+				{
+					NextClientSideRequest = clientSideRequest
+				};
+			}
+
+			// Get bin days from response
+			var rawBinDays = BinDaysRegex().Matches(clientSideResponse.Content)!;
+
+			// Iterate through each bin day, and create a new bin day object
+			var binDays = new List<BinDay>();
+			foreach (Match rawBinDay in rawBinDays)
+			{
+				var service = rawBinDay.Groups["service"].Value;
+				var collectionDate = rawBinDay.Groups["date"].Value;
+
+				var date = DateUtilities.ParseDateInferringYear(collectionDate, "dddd dd MMMM");
+
+				// Get matching bin types from the service using the keys
+				var matchedBinTypes = ProcessingUtilities.GetMatchingBins(_binTypes, service);
+
+				var binDay = new BinDay
+				{
+					Date = date,
+					Address = address,
+					Bins = matchedBinTypes,
+				};
+
+				binDays.Add(binDay);
+			}
+
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting fallback bin days
+		else if (clientSideResponse.RequestId == 2)
 		{
 			// Get token from response
 			var token = TokenRegex().Match(clientSideResponse.Content).Groups[1].Value;
@@ -208,7 +279,7 @@ internal sealed partial class BirminghamCityCouncil : GovUkCollectorBase, IColle
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
+				RequestId = 3,
 				Url = "https://www.birmingham.gov.uk/xfp/form/619",
 				Method = "POST",
 				Headers = requestHeaders,
@@ -222,11 +293,11 @@ internal sealed partial class BirminghamCityCouncil : GovUkCollectorBase, IColle
 
 			return getBinDaysResponse;
 		}
-		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		// Process fallback bin days from response
+		else if (clientSideResponse.RequestId == 3)
 		{
 			// Get bin days from response
-			var rawBinDays = BinDaysRegex().Matches(clientSideResponse.Content)!;
+			var rawBinDays = FallbackBinDaysRegex().Matches(clientSideResponse.Content)!;
 
 			// Iterate through each bin day, and create a new bin day object
 			var binDays = new List<BinDay>();
