@@ -75,25 +75,36 @@ internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
 	{
 		var response = base.GetBinDays(address, clientSideResponse);
 
-		// Filter out Brown Bin collections during winter months (December, January, February)
+		// Filter out Brown Bin collections during winter months (December, January, February), as these are
+		// by booking only. Bin days are already merged by date, so only the Brown Bin itself is removed.
 		if (response.BinDays != null)
 		{
 			var filteredBinDays = response.BinDays
-				.Where(binDay =>
-				{
-					var isBrownBin = binDay.Bins.Any(bin => bin.Name == "Garden Waste");
-					var isWinterMonth = binDay.Date.Month is 12 or 1 or 2;
-					return !(isBrownBin && isWinterMonth);
-				})
-				.ToArray();
+				.Select(binDay => binDay.Date.Month is 12 or 1 or 2 ? RemoveGardenWaste(binDay) : binDay)
+				.Where(binDay => binDay.Bins.Count > 0);
 
 			return new GetBinDaysResponse
 			{
-				BinDays = filteredBinDays,
+				BinDays = [.. filteredBinDays],
 				NextClientSideRequest = response.NextClientSideRequest,
 			};
 		}
 
 		return response;
+	}
+
+	/// <summary>
+	/// Removes the garden waste bin from a bin day, keeping any other bins collected on the same date.
+	/// </summary>
+	/// <param name="binDay">The bin day to remove the garden waste bin from.</param>
+	/// <returns>The bin day without the garden waste bin.</returns>
+	private static BinDay RemoveGardenWaste(BinDay binDay)
+	{
+		return new BinDay
+		{
+			Date = binDay.Date,
+			Address = binDay.Address,
+			Bins = [.. binDay.Bins.Where(bin => bin.Name != "Garden Waste")],
+		};
 	}
 }
