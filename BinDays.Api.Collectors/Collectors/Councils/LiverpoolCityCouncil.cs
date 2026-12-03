@@ -17,7 +17,7 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 	public string Name => "Liverpool City Council";
 
 	/// <inheritdoc/>
-	public Uri WebsiteUrl => new("https://liverpool.gov.uk/bins-and-recycling/bin-collections/");
+	public Uri WebsiteUrl => new("https://www.liverpool.gov.uk/bins-and-recycling/bin-collections/");
 
 	/// <inheritdoc/>
 	public override string GovUkId => "liverpool";
@@ -77,7 +77,7 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 		// Prepare client-side request for getting addresses
 		if (clientSideResponse == null)
 		{
-			var requestUrl = $"https://liverpool.gov.uk/Address/getAddressesByPostcode/?postcode={postcode}";
+			var requestUrl = $"https://www.liverpool.gov.uk/Address/getAddressesByPostcode/?postcode={postcode}";
 
 			var clientSideRequest = new ClientSideRequest
 			{
@@ -134,7 +134,7 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 		// Prepare client-side request for getting bin days
 		if (clientSideResponse == null)
 		{
-			var requestUrl = $"https://liverpool.gov.uk/Bins/BinDatesTable?UPRN={address.Uid}&HideGreenBin=False";
+			var requestUrl = $"https://www.liverpool.gov.uk/Bins/BinDatesTable?UPRN={address.Uid}&HideGreenBin=False";
 
 			var clientSideRequest = new ClientSideRequest
 			{
