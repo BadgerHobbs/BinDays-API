@@ -5,6 +5,7 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Services;
 using BinDays.Api.Collectors.Utilities;
 using BinDays.Api.Extensions;
+using BinDays.Api.Services;
 using BinDays.Api.Telemetry;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -42,6 +43,11 @@ public class CollectorsController : ControllerBase
 	private readonly BinDaysMetrics _metrics;
 
 	/// <summary>
+	/// UK bank holidays, used to flag bin days that fall on one.
+	/// </summary>
+	private readonly BankHolidayService _bankHolidayService;
+
+	/// <summary>
 	/// The UK time zone, used to tell whether a bin days lookup happened overnight.
 	/// </summary>
 	private static readonly TimeZoneInfo _ukTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
@@ -58,12 +64,14 @@ public class CollectorsController : ControllerBase
 	/// <param name="logger">Logger for the controller.</param>
 	/// <param name="cache">Distributed cache for storing responses.</param>
 	/// <param name="metrics">Metric instruments for the controller.</param>
-	public CollectorsController(CollectorService collectorService, ILogger<CollectorsController> logger, IDistributedCache cache, BinDaysMetrics metrics)
+	/// <param name="bankHolidayService">UK bank holidays, used to flag bin days that fall on one.</param>
+	public CollectorsController(CollectorService collectorService, ILogger<CollectorsController> logger, IDistributedCache cache, BinDaysMetrics metrics, BankHolidayService bankHolidayService)
 	{
 		_collectorService = collectorService;
 		_logger = logger;
 		_cache = cache;
 		_metrics = metrics;
+		_bankHolidayService = bankHolidayService;
 	}
 
 	/// <summary>
@@ -122,6 +130,40 @@ public class CollectorsController : ControllerBase
 
 		_metrics.RecordCache(endpoint, CacheResults.Miss);
 		return null;
+	}
+
+	/// <summary>
+	/// Logs a warning if any bin days fall on a bank holiday in the postcode's part of the UK.
+	/// </summary>
+	/// <remarks>
+	/// Councils often announce holiday changes in a banner while leaving the original dates in their data, so this
+	/// flags dates that may be wrong. Some councils do collect on bank holidays, so a warning is a prompt to check,
+	/// not proof of a bug.
+	/// </remarks>
+	/// <param name="binDays">The bin days returned for the address.</param>
+	/// <param name="govUkId">The gov.uk identifier for the council.</param>
+	/// <param name="postcode">The postcode of the address.</param>
+	/// <param name="uid">The unique identifier of the address.</param>
+	private void LogBankHolidayConflicts(IReadOnlyCollection<BinDay> binDays, string govUkId, string postcode, string uid)
+	{
+		var conflicts = _bankHolidayService.FindConflicts(binDays, postcode);
+
+		if (conflicts.Count == 0)
+		{
+			return;
+		}
+
+		var formattedConflicts = string.Join("; ", conflicts.Select(conflict =>
+			$"{conflict.BinDay.Date:yyyy-MM-dd} {conflict.BankHoliday} ({string.Join(", ", conflict.BinDay.Bins.Select(bin => bin.Name))})"));
+
+		_logger.LogWarning(
+			"{ConflictCount} bin day(s) for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid} fall on {Division} bank holidays: {Conflicts}.",
+			conflicts.Count,
+			govUkId,
+			postcode,
+			uid,
+			BankHolidayService.GetDivision(postcode),
+			formattedConflicts);
 	}
 
 	/// <summary>
@@ -392,6 +434,8 @@ public class CollectorsController : ControllerBase
 			{
 				_logger.WithJsonData("BinDays", result.BinDays)
 					.LogInformation("Successfully retrieved {BinDayCount} bin days for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.", result.BinDays!.Count, govUkId, postcode, uid);
+
+				LogBankHolidayConflicts(result.BinDays!, govUkId, postcode, uid);
 
 				_metrics.RecordLookup(Endpoints.BinDays, safeGovUkId, Outcomes.Success);
 				_metrics.RecordBinDaysReturned(safeGovUkId, result.BinDays!.Count);

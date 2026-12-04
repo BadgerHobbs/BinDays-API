@@ -4,6 +4,7 @@ using Autofac;
 using BinDays.Api.Collectors.Collectors;
 using BinDays.Api.Collectors.Services;
 using BinDays.Api.Collectors.Telemetry;
+using BinDays.Api.Services;
 using BinDays.Api.Telemetry;
 
 /// <summary>
@@ -34,6 +35,10 @@ internal static class DependencyInjection
 		builder.RegisterType<BinDaysMetrics>()
 			.AsSelf()
 			.As<ICollectorMetrics>()
+			.SingleInstance();
+
+		// Register the bank holiday list. Must be a single instance, as it holds the list fetched from GOV.UK.
+		builder.RegisterType<BankHolidayService>()
 			.SingleInstance();
 	}
 }

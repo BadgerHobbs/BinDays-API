@@ -37,6 +37,9 @@ else
 	builder.Services.AddDistributedMemoryCache();
 }
 
+// HTTP client factory, used to fetch UK bank holidays from GOV.UK
+builder.Services.AddHttpClient();
+
 // Health check for monitoring
 builder.Services.AddHealthChecks();
 
