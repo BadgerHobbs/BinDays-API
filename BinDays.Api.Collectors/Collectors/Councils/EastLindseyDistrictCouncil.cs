@@ -53,6 +53,13 @@ internal sealed partial class EastLindseyDistrictCouncil : GovUkCollectorBase, I
 			Colour = BinColour.Green,
 			Keys = [ "greenfirst" ],
 		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Orange,
+			Keys = [ "wastenextfood" ],
+			Type = BinType.Caddy,
+		},
 	];
 
 	/// <summary>
@@ -396,9 +403,17 @@ internal sealed partial class EastLindseyDistrictCouncil : GovUkCollectorBase, I
 			var formDataJson = Encoding.UTF8.GetString(Convert.FromBase64String(formDataBase64));
 
 			using var formDataDoc = JsonDocument.Parse(formDataJson);
-			var resultElement = formDataDoc.RootElement.GetProperty("RESULTS_1").GetProperty("FIELD12").GetProperty("result").EnumerateArray().First();
 
-			string[] dateFields = ["wastenextref", "wastenextrec", "wastenextpur"];
+			// The results page and field are renamed seasonally (e.g. "RESULTS_1.FIELD12" normally,
+			// "RESULTSDEC_1.FIELD24" over Christmas), so locate them by shape rather than by name
+			var resultsPage = formDataDoc.RootElement.EnumerateObject()
+				.First(property => property.Name.StartsWith("RESULTS", StringComparison.Ordinal)).Value;
+
+			var resultElement = resultsPage.EnumerateObject()
+				.First(field => field.Value.ValueKind == JsonValueKind.Object && field.Value.TryGetProperty("result", out _))
+				.Value.GetProperty("result").EnumerateArray().First();
+
+			string[] dateFields = ["wastenextref", "wastenextrec", "wastenextpur", "wastenextfood"];
 
 			// Iterate through each collection date field, and create a new bin day object
 			var binDays = new List<BinDay>();
