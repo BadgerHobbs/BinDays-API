@@ -31,27 +31,87 @@ Council websites go down and come back, and single-origin council servers drop c
 particular pattern. A failure that does not reproduce is almost always upstream flakiness rather than
 a collector regression, so establish this before spending time on anything else:
 
+Run it with HTTP logging on, so the output shows every request the collector made and every response
+the council sent back:
+
 ```bash
-dotnet test BinDays.Api.IntegrationTests --filter "FullyQualifiedName~{councilName}Tests"
+BINDAYS_ENABLE_HTTP_LOGGING=true dotnet test BinDays.Api.IntegrationTests \
+  --filter "FullyQualifiedName~{councilName}Tests" --logger "console;verbosity=detailed" \
+  > /tmp/{councilName}-rerun.log 2>&1
 ```
 
 Replace `{councilName}` with the name from the failure entry (e.g. `BarnetCouncil`). The first run
-also builds the Dart client, so allow several minutes.
+also builds the Dart client, so allow several minutes. The output is long, so write it to a file and
+search it rather than reading it whole.
 
 Record the outcome:
 
 - **Test passed on re-run** — the failure did not reproduce. Categorise as **Transient** and skip the
   Playwright check entirely; a passing end-to-end test is strictly stronger evidence than a manual
   browse, and there is nothing for a screenshot to show.
-- **Test failed on re-run** — the failure is reproducible. Continue to the Playwright check below, and
-  quote the fresh error rather than the one from the original run, since the original logs can be
-  stale or truncated.
+- **Test failed on re-run** — the failure is reproducible. Continue to step 2b, and quote the fresh
+  error rather than the one from the original run, since the original logs can be stale or truncated.
+
+### 2b. Find the Real Error and the Council's Response
+
+Skip this step if the test passed on re-run.
+
+**The error in `failure-context.json` is usually not the real error.** The tests call the BinDays API,
+and the API calls the collector. When the collector throws, the API returns a 500, so the test fails
+with:
+
+```
+System.Net.Http.HttpRequestException : Response status code does not indicate success: 500 (Internal Server Error).
+   at ...IntegrationTestClient.PostToApiAsync...
+```
+
+That 500 comes from **BinDays, not from the council**. It says only that the collector threw, never
+that the council website is down. Do not treat it as evidence of a council outage.
+
+Find the collector's own exception in the re-run output. The API logs it on a line starting with
+`fail: BinDays.Api.Controllers.CollectorsController`, followed by the exception type and a stack
+trace that points at a line of the collector:
+
+```bash
+grep -n -A6 "fail: BinDays.Api" /tmp/{councilName}-rerun.log | head -40
+```
+
+For example: `KeyNotFoundException: The given key was not present in the dictionary` at
+`{councilName}.cs:line 399`. Use this exception, with the collector line, as the **Key error** in the
+issue. Read that line of the collector to see what it expected to find.
+
+Then find the response the collector was parsing when it threw: the last response logged before the
+`fail:` line (search the HTTP log for `statusCode`, `<title>` or the URL of the collector's last
+request). Decide what it is:
+
+- **A block or error page from the council's side**: a Cloudflare challenge (`<title>Just a
+  moment...</title>`, `server: cloudflare`, status 403 or 503), a 403 from
+  `Microsoft-Azure-Application-Gateway`, `awselb` or `nginx`, a maintenance page, or a 5xx status from
+  the council. The council side is at fault: **Website down**.
+- **A normal page or JSON with real data in it** (status 200, addresses or dates visible), where the
+  collector threw while parsing it. A missing key, a regex that no longer matches, `Sequence contains no
+  elements` or a renamed field all mean the council changed its format: **Website changed**. Say what
+  changed. For example, "the JSON key `RESULTS_1.FIELD12` is now `RESULTSDEC_1.FIELD24`; dates are
+  still present."
+- **Empty results** (status 200 but no addresses or dates for the test address): see **Collector bug**
+  in step 4.
+
+If the collector got past a step, the council answered that step. Reaching the last request at all
+means no block stopped the earlier ones.
 
 ### 3. Check the Council Website with Playwright
 
 Skip this step entirely if the test passed on re-run.
 
-When the failure did reproduce, use the Playwright MCP browser to manually verify whether the council website is actually working, rather than categorising on the logs alone. This is the most reliable signal available once a re-run has confirmed the failure is real.
+When the failure did reproduce, use the Playwright MCP browser as supporting evidence. It's useful
+when step 2b could not show what the council returned, or to confirm what a real user sees. It is
+**weaker evidence than the collector's own responses from step 2b**. The collector's requests use a
+real browser's TLS fingerprint, but this CI runner's Playwright browser is easily flagged by bot
+protection. Cloudflare and similar services often challenge it when they let the collector through.
+
+**A bot challenge or "verify you are human" page in Playwright does not mean the website is broken.**
+If Playwright hits one, record the Website check as **Could not determine (bot challenge in
+Playwright)** and categorise from step 2b.
 
 Extract the council's base URL from the collector source (look for the first `Uri` or URL string). Then:
 
@@ -77,23 +137,37 @@ Replace `{councilName}` with the actual council name from the failure entry (e.g
 
 ### 4. Categorise the Failure
 
-Use the re-run result, the Playwright result and the error logs to determine which category fits:
+Use the re-run result, the collector's exception and responses from step 2b, and the Playwright result
+to determine which category fits:
 
 - **Transient** — the test passed on re-run. The failure did not reproduce, so no code fix is needed.
   Typical causes: a brief council outage, a dropped TCP connection (`CURLcode 7` /
   `CURLE_COULDNT_CONNECT`, `Connection refused`), a one-off 5xx, or a timeout. Councils served from a
   single origin IP with no CDN produce these repeatedly.
-- **Website down** — Playwright showed the website is broken/unavailable, OR logs show `HttpRequestException`, SSL errors, timeouts, 5xx status codes. The council website is temporarily unavailable. No code fix needed.
-- **Website changed** — Playwright confirmed the website is working (addresses and bin days are visible), but the test still failed. This means the collector code no longer matches the website's current structure. Errors in logs: `InvalidOperationException`, `NullReferenceException`, `FormatException`, assertion failures (empty collections, regex not matching, unexpected HTML structure).
-- **Collector bug** — `BinDaysNotFoundException` or `AddressesNotFoundException`, while Playwright shows the website returning addresses and bin days for the same postcode. The collector is parsing the response incorrectly (for example a regex that no longer matches the markup). If the council website also has no record of the test address, the test postcode or UID needs updating instead: this is still a **Collector bug**, so say which in the body.
+- **Website down** — the response the collector received in step 2b is a block, error or maintenance
+  page from the council's side, or the Dart client could not reach the council at all (`Dart CLI
+  failed`, SSL errors, connection refused, timeouts). No code fix needed. The API's own `500 (Internal
+  Server Error)` from `PostToApiAsync` is **not** evidence for this category (see step 2b).
+- **Website changed** — the council answered with a normal page or JSON that still contains the data,
+  but the collector threw while parsing it (`KeyNotFoundException`, `InvalidOperationException`,
+  `NullReferenceException`, `FormatException`, a regex not matching). The council changed its format
+  and the collector no longer matches it. Say what changed.
+- **Collector bug** — `BinDaysNotFoundException` or `AddressesNotFoundException`, while the council's
+  response (step 2b) or Playwright shows addresses and bin days for the same postcode. The collector is
+  parsing the response incorrectly (for example a regex that no longer matches the markup). If the
+  council website also has no record of the test address, the test postcode or UID needs updating
+  instead: this is still a **Collector bug**, so say which in the body.
 
 Precedence, strongest signal first:
 
 1. **The re-run takes precedence over everything.** If the test passed, the category is **Transient**,
    no matter how the original logs read. Do not categorise a non-reproducing failure as
    "Website changed" — that label sends a human hunting for a regression that is not there.
-2. If the test still fails but the website is clearly working end-to-end, the failure is code-side
-   ("Website changed" or "Collector bug") even if the logs look ambiguous.
+2. **The collector's own responses from step 2b come next.** If they show the council returning real
+   data that the collector failed to parse, the failure is code-side ("Website changed" or "Collector
+   bug"), even if Playwright was blocked or the website looked broken in Playwright.
+3. **Playwright comes last.** Use it only when step 2b could not show what the council returned. If the
+   test still fails but Playwright shows the website working end-to-end, the failure is code-side.
 
 ### 4b. Decide the Verdict
 
@@ -132,9 +206,10 @@ For every failure, create a GitHub issue with:
   |-------|-------|
   | Action required | {"No — council issue, nothing to fix in BinDays" / "Yes — {what to change, e.g. update the address regex in {councilName}.cs}"} |
   | Category | {category} |
-  | Key error | {key error message} |
+  | Key error | {the collector's exception and line from step 2b, e.g. `KeyNotFoundException` at `{councilName}.cs:line 399`; the API's 500 only if no collector exception was logged} |
+  | Council response | {what the collector received at the failing step, e.g. "200 JSON, dates present, key renamed" / "403 Cloudflare challenge" / "Not checked (test passed on re-run)"} |
   | Test re-run | {Passed / Failed} |
-  | Website check | {Working / Broken / Could not determine / Skipped (test passed on re-run)} |
+  | Website check | {Working / Broken / Could not determine (bot challenge in Playwright) / Could not determine / Skipped} |
   | Workflow run | [{runId}]({runUrl}) |
 
   {any additional notes, e.g. pattern across failures, what Playwright found}
@@ -148,9 +223,10 @@ cat > /tmp/issue-body.md << 'EOF'
 |-------|-------|
 | Action required | {No — council issue, nothing to fix in BinDays / Yes — what to change} |
 | Category | {category} |
-| Key error | {key error message} |
+| Key error | {collector exception and line} |
+| Council response | {what the collector received at the failing step} |
 | Test re-run | {Passed / Failed} |
-| Website check | {Working / Broken / Could not determine / Skipped (test passed on re-run)} |
+| Website check | {Working / Broken / Could not determine (bot challenge in Playwright) / Could not determine / Skipped} |
 | Workflow run | [{runId}]({runUrl}) |
 
 {any additional notes}
@@ -169,3 +245,4 @@ The `collector broken` label is required on every issue — the pipeline check a
   close it without re-investigating. The "Close resolved issues" job will also close it automatically once a
   scheduled run passes.
 - Include the Playwright finding in the issue body (e.g. "Website manually verified as working" or "Website appears to be down"), so that humans reading the issue have the full context.
+- Never base a **Council issue** verdict only on the API's `500 (Internal Server Error)` or on a bot challenge seen in Playwright. Neither shows the council is at fault. A wrong council-issue verdict tells humans to ignore a real bug, and the collector stays broken for every user.
