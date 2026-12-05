@@ -9,7 +9,7 @@ using System.Linq;
 /// <summary>
 /// Collector implementation for South Ayrshire Council.
 /// </summary>
-internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
+internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector, IHasDateChanges
 {
 	/// <inheritdoc/>
 	public string Name => "South Ayrshire Council";
@@ -67,6 +67,45 @@ internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
 			Colour = BinColour.Grey,
 			Type = BinType.Caddy,
 			Keys = [ "Food Caddy" ],
+		},
+	];
+
+	/// <inheritdoc/>
+	/// <remarks>
+	/// From the "Festive Period Collections" notice the council's MyBins App schedule returns, while the schedule itself
+	/// still lists the usual dates. Brown bin collections also move ("Friday 25th December 2026 rescheduled to Thursday
+	/// 24th December 2026"), but brown bins are removed over winter below.
+	/// </remarks>
+	public IReadOnlyCollection<DateChange> DateChanges =>
+	[
+		// "General Waste Collections Friday 25th December 2026 rescheduled to Saturday 26th December 2026", and
+		// "Food Recycling Caddies ... Please present caddies by 05:45am on Saturday 26th December and Saturday 2nd January"
+		new()
+		{
+			From = new(2026, 12, 25),
+			To = new(2026, 12, 26),
+			Bins = [ "General Waste", "Food Waste" ],
+		},
+		// "Friday 1st January 2027 rescheduled to Saturday 2nd January 2027"
+		new()
+		{
+			From = new(2027, 1, 1),
+			To = new(2027, 1, 2),
+			Bins = [ "General Waste", "Food Waste" ],
+		},
+		// "Recycling Collections Friday 25th December 2026 rescheduled to Sunday 27th December 2026"
+		new()
+		{
+			From = new(2026, 12, 25),
+			To = new(2026, 12, 27),
+			Bins = [ "Recycling", "Paper and Cardboard", "Glass" ],
+		},
+		// "Friday 1st January 2027 rescheduled to Sunday 3rd January 2027"
+		new()
+		{
+			From = new(2027, 1, 1),
+			To = new(2027, 1, 3),
+			Bins = [ "Recycling", "Paper and Cardboard", "Glass" ],
 		},
 	];
 

@@ -135,6 +135,21 @@ public sealed class CollectorServiceGetBinDaysTests
 	}
 
 	[Fact]
+	public void GetBinDays_WithAPublishedDateChange_MovesTheCollection()
+	{
+		var revisedDate = new DateOnly(2026, 1, 3);
+		var collector = new FakeCollector(
+			[(_firstDate, "General waste"), (_secondDate, "General waste")],
+			dateChanges: [new() { From = _firstDate, To = revisedDate }]
+		);
+		var collectorService = new CollectorService([collector], NullLogger<CollectorService>.Instance, Mock.Of<ICollectorMetrics>());
+
+		var result = collectorService.GetBinDays(collector.GovUkId, _address, null);
+
+		Assert.Equal([revisedDate, _secondDate], result.BinDays!.Select(binDay => binDay.Date));
+	}
+
+	[Fact]
 	public void GetBinDays_WithAllServicesMatched_DoesNotLogTheCouncilResponse()
 	{
 		var collector = new FakeCollector([(_firstDate, "General waste")]);
@@ -198,7 +213,7 @@ public sealed class CollectorServiceGetBinDaysTests
 	/// empty bin day, which <see cref="ProcessingUtilities.MergeBinDays"/> then absorbs into any
 	/// matched bin day on the same date, and others skip it outright. Both are covered here.
 	/// </remarks>
-	private sealed class FakeCollector : ICollector
+	private sealed class FakeCollector : ICollector, IHasDateChanges
 	{
 		private readonly IReadOnlyCollection<(DateOnly Date, string Service)> _services;
 
@@ -207,12 +222,16 @@ public sealed class CollectorServiceGetBinDaysTests
 		public FakeCollector(
 			IReadOnlyCollection<(DateOnly Date, string Service)> services,
 			bool skipUnmatched = false,
-			string govUkId = "fake-collector")
+			string govUkId = "fake-collector",
+			IReadOnlyCollection<DateChange>? dateChanges = null)
 		{
 			_services = services;
 			_skipUnmatched = skipUnmatched;
 			GovUkId = govUkId;
+			DateChanges = dateChanges ?? [];
 		}
+
+		public IReadOnlyCollection<DateChange> DateChanges { get; }
 
 		public string Name { get; } = "Fake Collector";
 

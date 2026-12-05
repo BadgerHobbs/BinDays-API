@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 /// <summary>
 /// Collector implementation for Perth and Kinross Council.
 /// </summary>
-internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, ICollector
+internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, ICollector, IHasDateChanges
 {
 	/// <inheritdoc/>
 	public string Name => "Perth and Kinross Council";
@@ -50,6 +50,30 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 			Name = "Food and Garden Waste",
 			Colour = BinColour.Brown,
 			Keys = [ "Brown-lidded" ],
+		},
+	];
+
+	/// <inheritdoc/>
+	/// <remarks>
+	/// From https://www.pkc.gov.uk/festive-collections, which says "There will be no household or commercial collections
+	/// on 25 and 26 December or 1 and 2 January". Friday collections are left unchanged: in "Western Edge, Muirton,
+	/// Tulloch, Auld Bond, Bracken Brae, Bridgend, Corsie Hill, and Invergowrie" they move to the Thursday before, and in
+	/// "any other area of Perth and Kinross" to the Sunday after, but neither the address nor the council's calendar says
+	/// which area a property is in.
+	/// </remarks>
+	public IReadOnlyCollection<DateChange> DateChanges =>
+	[
+		// "collections due on Saturday 26 December will take place on Monday 28 December"
+		new()
+		{
+			From = new(2026, 12, 26),
+			To = new(2026, 12, 28),
+		},
+		// "collections due on Saturday 2 January will take place on Monday 4 January"
+		new()
+		{
+			From = new(2027, 1, 2),
+			To = new(2027, 1, 4),
 		},
 	];
 

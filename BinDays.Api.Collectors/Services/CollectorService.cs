@@ -142,6 +142,21 @@ public sealed class CollectorService
 			};
 		}
 
+		// Move collections to the dates the council has published but its own lookup does not show (e.g. bank holidays)
+		if (collector is IHasDateChanges { DateChanges: var dateChanges } && result.BinDays?.Any(binDay => dateChanges.Any(dateChange => dateChange.From == binDay.Date)) == true)
+		{
+			_logger.LogInformation(
+				"Applying published date changes for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.",
+				govUkId, address.Postcode, address.Uid
+			);
+
+			result = new GetBinDaysResponse
+			{
+				NextClientSideRequest = result.NextClientSideRequest,
+				BinDays = ProcessingUtilities.ApplyDateChanges(result.BinDays, dateChanges),
+			};
+		}
+
 		if (result.NextClientSideRequest == null && (result.BinDays == null || result.BinDays.Count == 0))
 		{
 			// If the council returned services but none matched a bin type, the collector's bin type

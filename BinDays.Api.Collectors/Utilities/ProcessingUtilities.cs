@@ -119,6 +119,25 @@ public static partial class ProcessingUtilities
 	}
 
 	/// <summary>
+	/// Moves each bin collected on a changed date to the date the council has published for it, then merges the bin
+	/// days by date in date order.
+	/// </summary>
+	/// <param name="binDays">The collection of BinDay objects to change.</param>
+	/// <param name="dateChanges">The collection date changes the council has published.</param>
+	/// <returns>A read-only collection of changed and merged BinDay objects.</returns>
+	public static IReadOnlyCollection<BinDay> ApplyDateChanges(IEnumerable<BinDay> binDays, IReadOnlyCollection<DateChange> dateChanges)
+	{
+		var changedBinDays = binDays.SelectMany(binDay => binDay.Bins.Select(bin => new BinDay
+		{
+			Date = dateChanges.FirstOrDefault(dateChange => dateChange.From == binDay.Date && (dateChange.Bins == null || dateChange.Bins.Contains(bin.Name)))?.To ?? binDay.Date,
+			Address = binDay.Address,
+			Bins = [bin],
+		}));
+
+		return [.. MergeBinDays(changedBinDays).OrderBy(binDay => binDay.Date)];
+	}
+
+	/// <summary>
 	/// Filters a collection of BinDay objects to only include those with dates in the future.
 	/// </summary>
 	/// <param name="binDays">The collection of BinDay objects to filter.</param>
