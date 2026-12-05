@@ -54,6 +54,19 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 	];
 
 	/// <summary>
+	/// Revised collection dates the council has published for Christmas 2026 and New Year 2027, keyed by the
+	/// scheduled date. The council's schedule still shows the scheduled dates.
+	/// </summary>
+	/// <remarks>
+	/// See https://www.northtyneside.gov.uk/household-rubbish-and-recycling/household-bin-collections/bank-holiday-bin-collections.
+	/// </remarks>
+	private static readonly IReadOnlyDictionary<DateOnly, DateOnly> _revisedCollectionDates = new Dictionary<DateOnly, DateOnly>
+	{
+		{ new(2026, 12, 25), new(2026, 12, 27) },
+		{ new(2027, 1, 1), new(2027, 1, 2) },
+	};
+
+	/// <summary>
 	/// Regex for the addresses from the data.
 	/// </summary>
 	[GeneratedRegex(@"<option value=""(?<uid>[^""]*)""[^>]*>(?<address>[^<]+)</option>")]
@@ -174,7 +187,7 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.RescheduleBinDays(binDays, (date, _) => _revisedCollectionDates.GetValueOrDefault(date, date)),
 			};
 
 			return getBinDaysResponse;

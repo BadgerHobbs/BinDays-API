@@ -54,6 +54,32 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 	];
 
 	/// <summary>
+	/// Revised collection dates the council has published for Christmas 2026 and New Year 2027, keyed by the
+	/// scheduled date. The council's calendar still shows the scheduled dates.
+	/// </summary>
+	/// <remarks>
+	/// See https://www.pkc.gov.uk/festive-collections. Saturday collections move to the Monday after everywhere.
+	/// Friday collections move to the Sunday after, except in eight named areas, where they move to the Thursday before.
+	/// </remarks>
+	private static readonly IReadOnlyDictionary<DateOnly, DateOnly> _revisedCollectionDates = new Dictionary<DateOnly, DateOnly>
+	{
+		{ new(2026, 12, 25), new(2026, 12, 27) },
+		{ new(2026, 12, 26), new(2026, 12, 28) },
+		{ new(2027, 1, 1), new(2027, 1, 3) },
+		{ new(2027, 1, 2), new(2027, 1, 4) },
+	};
+
+	/// <summary>
+	/// Postcode districts containing the eight areas whose Friday collections move to the Thursday before instead
+	/// (Western Edge, Muirton, Tulloch, Auld Bond, Bracken Brae, Bridgend, Corsie Hill and Invergowrie).
+	/// </summary>
+	/// <remarks>
+	/// Neither the address nor the calendar says which area a property is in, so Friday collections in these districts
+	/// are left on their scheduled dates rather than risk moving them to the wrong day.
+	/// </remarks>
+	private static readonly HashSet<string> _earlierFridayCollectionPostcodeDistricts = ["PH1", "PH2", "DD2"];
+
+	/// <summary>
 	/// The base URL for the Perth and Kinross AchieveService API.
 	/// </summary>
 	private const string _baseUrl = "https://pkc-self.achieveservice.com";
@@ -265,9 +291,14 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 				});
 			}
 
+			var postcodeDistrict = address.Postcode!.Replace(" ", string.Empty).ToUpperInvariant()[..^3];
+			var isEarlierFridayCollectionDistrict = _earlierFridayCollectionPostcodeDistricts.Contains(postcodeDistrict);
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.RescheduleBinDays(binDays, (date, _) =>
+					isEarlierFridayCollectionDistrict && date.DayOfWeek == DayOfWeek.Friday ? date : _revisedCollectionDates.GetValueOrDefault(date, date)
+				),
 			};
 
 			return getBinDaysResponse;

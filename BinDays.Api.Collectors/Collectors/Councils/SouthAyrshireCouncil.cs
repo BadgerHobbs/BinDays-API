@@ -2,6 +2,7 @@ namespace BinDays.Api.Collectors.Collectors.Councils;
 
 using BinDays.Api.Collectors.Collectors.Vendors;
 using BinDays.Api.Collectors.Models;
+using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -70,16 +71,46 @@ internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
 		},
 	];
 
+	/// <summary>
+	/// Revised general waste and food caddy dates the council has published for Christmas 2026 and New Year 2027,
+	/// keyed by the scheduled date.
+	/// </summary>
+	/// <remarks>
+	/// Published in the "Festive Period Collections" notice the MyBins App schedule returns, while the schedule itself
+	/// still lists the scheduled dates. Brown bins also move, but are removed over winter anyway.
+	/// </remarks>
+	private static readonly IReadOnlyDictionary<DateOnly, DateOnly> _saturdayRevisedCollectionDates = new Dictionary<DateOnly, DateOnly>
+	{
+		{ new(2026, 12, 25), new(2026, 12, 26) },
+		{ new(2027, 1, 1), new(2027, 1, 2) },
+	};
+
+	/// <summary>
+	/// Revised recycling dates the council has published for Christmas 2026 and New Year 2027, keyed by the scheduled date.
+	/// </summary>
+	private static readonly IReadOnlyDictionary<DateOnly, DateOnly> _sundayRevisedCollectionDates = new Dictionary<DateOnly, DateOnly>
+	{
+		{ new(2026, 12, 25), new(2026, 12, 27) },
+		{ new(2027, 1, 1), new(2027, 1, 3) },
+	};
+
 	/// <inheritdoc/>
 	public new GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
 		var response = base.GetBinDays(address, clientSideResponse);
 
-		// Filter out Brown Bin collections during winter months (December, January, February), as these are
-		// by booking only. Bin days are already merged by date, so only the Brown Bin itself is removed.
 		if (response.BinDays != null)
 		{
-			var filteredBinDays = response.BinDays
+			// Move collections to the council's revised festive dates, which differ by bin.
+			var rescheduledBinDays = ProcessingUtilities.RescheduleBinDays(response.BinDays, (date, bin) =>
+				bin.Name is "General Waste" or "Food Waste"
+					? _saturdayRevisedCollectionDates.GetValueOrDefault(date, date)
+					: _sundayRevisedCollectionDates.GetValueOrDefault(date, date)
+			);
+
+			// Filter out Brown Bin collections during winter months (December, January, February), as these are
+			// by booking only. Bin days are already merged by date, so only the Brown Bin itself is removed.
+			var filteredBinDays = rescheduledBinDays
 				.Select(binDay => binDay.Date.Month is 12 or 1 or 2 ? RemoveGardenWaste(binDay) : binDay)
 				.Where(binDay => binDay.Bins.Count > 0);
 

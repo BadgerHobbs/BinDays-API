@@ -82,6 +82,29 @@ public static partial class ProcessingUtilities
 	}
 
 	/// <summary>
+	/// Moves each bin to the revised date the council has published for it, for example over Christmas, then
+	/// processes the bin days as <see cref="ProcessBinDays"/> does.
+	/// </summary>
+	/// <remarks>
+	/// Use this only for revised dates the council itself publishes, never for dates worked out from a pattern.
+	/// Bins are moved one at a time, so bins collected together can move to different dates.
+	/// </remarks>
+	/// <param name="binDays">The bin days to reschedule.</param>
+	/// <param name="getRevisedDate">Returns the date a bin is collected on, given its scheduled date.</param>
+	/// <returns>The rescheduled bin days, in date order.</returns>
+	public static IReadOnlyCollection<BinDay> RescheduleBinDays(IEnumerable<BinDay> binDays, Func<DateOnly, Bin, DateOnly> getRevisedDate)
+	{
+		var rescheduledBinDays = binDays.SelectMany(binDay => binDay.Bins.Select(bin => new BinDay
+		{
+			Date = getRevisedDate(binDay.Date, bin),
+			Address = binDay.Address,
+			Bins = [bin],
+		}));
+
+		return [.. ProcessBinDays(rescheduledBinDays).OrderBy(binDay => binDay.Date)];
+	}
+
+	/// <summary>
 	/// Merges a collection of BinDay objects, combining those with the same date.
 	/// </summary>
 	/// <param name="binDays">The collection of BinDay objects to merge.</param>

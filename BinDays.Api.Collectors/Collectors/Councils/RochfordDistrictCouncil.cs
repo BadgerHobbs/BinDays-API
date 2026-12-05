@@ -73,6 +73,28 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 	private const string _formId = "waste_collection_block_ajax_form";
 
 	/// <summary>
+	/// Revised collection days the council has published for Christmas 2026 and New Year 2027, keyed by the
+	/// normal collection day. The council's lookup still shows the normal days.
+	/// </summary>
+	/// <remarks>
+	/// See the "Christmas collection changes" table on https://www.rochford.gov.uk/bins-and-collections.
+	/// </remarks>
+	private static readonly IReadOnlyDictionary<DateOnly, DateOnly> _revisedCollectionDates = new Dictionary<DateOnly, DateOnly>
+	{
+		{ new(2026, 12, 25), new(2026, 12, 28) },
+		{ new(2026, 12, 28), new(2026, 12, 29) },
+		{ new(2026, 12, 29), new(2026, 12, 30) },
+		{ new(2026, 12, 30), new(2026, 12, 31) },
+		{ new(2026, 12, 31), new(2027, 1, 2) },
+		{ new(2027, 1, 1), new(2027, 1, 4) },
+		{ new(2027, 1, 4), new(2027, 1, 5) },
+		{ new(2027, 1, 5), new(2027, 1, 6) },
+		{ new(2027, 1, 6), new(2027, 1, 7) },
+		{ new(2027, 1, 7), new(2027, 1, 8) },
+		{ new(2027, 1, 8), new(2027, 1, 9) },
+	};
+
+	/// <summary>
 	/// Regex for the form build id.
 	/// </summary>
 	[GeneratedRegex(@"name=""form_build_id""[\s\S]*?value=""(?<formBuildId>[^""]+)""")]
@@ -286,9 +308,18 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 			binDays.Add(binDay);
 		}
 
+		// The revised days chain into each other (Monday moves to Tuesday, Tuesday to Wednesday), so a date the lookup
+		// has already revised would be moved again. Only move dates that fall on the address's normal collection weekday.
+		var normalCollectionWeekdays = binDays
+			.Where(binDay => !_revisedCollectionDates.ContainsKey(binDay.Date))
+			.Select(binDay => binDay.Date.DayOfWeek)
+			.ToHashSet();
+
 		return new GetBinDaysResponse
 		{
-			BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+			BinDays = ProcessingUtilities.RescheduleBinDays(binDays, (date, _) =>
+				normalCollectionWeekdays.Contains(date.DayOfWeek) ? _revisedCollectionDates.GetValueOrDefault(date, date) : date
+			),
 		};
 	}
 

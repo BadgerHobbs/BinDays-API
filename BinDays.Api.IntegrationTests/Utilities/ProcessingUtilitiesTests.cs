@@ -1,6 +1,9 @@
 namespace BinDays.Api.IntegrationTests.Utilities;
 
+using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
+using System;
+using System.Linq;
 using Xunit;
 
 public class ProcessingUtilitiesTests
@@ -31,5 +34,42 @@ public class ProcessingUtilitiesTests
 		var result = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
 
 		Assert.Equal(expected, result);
+	}
+
+	[Fact]
+	public void RescheduleBinDays_MovesEachBinAndMergesInDateOrder()
+	{
+		var address = new Address();
+		var generalWaste = new Bin { Name = "General Waste", Colour = BinColour.Green, Keys = ["General"] };
+		var recycling = new Bin { Name = "Recycling", Colour = BinColour.Blue, Keys = ["Recycling"] };
+		var foodWaste = new Bin { Name = "Food Waste", Colour = BinColour.Brown, Keys = ["Food"] };
+
+		BinDay[] binDays =
+		[
+			new() { Date = new(2099, 12, 25), Address = address, Bins = [ generalWaste, recycling ] },
+			new() { Date = new(2099, 12, 26), Address = address, Bins = [ foodWaste ] },
+		];
+
+		// General waste moves forward onto the food waste day, recycling moves back a day.
+		var result = ProcessingUtilities.RescheduleBinDays(binDays, (date, bin) => bin.Name switch
+		{
+			"General Waste" => date.AddDays(1),
+			"Recycling" => date.AddDays(-1),
+			_ => date,
+		});
+
+		Assert.Collection(
+			result,
+			binDay =>
+			{
+				Assert.Equal(new DateOnly(2099, 12, 24), binDay.Date);
+				Assert.Equal(["Recycling"], binDay.Bins.Select(bin => bin.Name));
+			},
+			binDay =>
+			{
+				Assert.Equal(new DateOnly(2099, 12, 26), binDay.Date);
+				Assert.Equal(["General Waste", "Food Waste"], binDay.Bins.Select(bin => bin.Name));
+			}
+		);
 	}
 }

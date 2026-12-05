@@ -54,6 +54,57 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	];
 
 	/// <summary>
+	/// Christmas 2026 and New Year 2027 collections the council has moved to the Sunday after, keyed by the scheduled date.
+	/// </summary>
+	private static readonly IReadOnlyDictionary<DateOnly, DateOnly> _sundayRevisedCollectionDates = new Dictionary<DateOnly, DateOnly>
+	{
+		{ new(2026, 12, 25), new(2026, 12, 27) },
+		{ new(2027, 1, 1), new(2027, 1, 3) },
+	};
+
+	/// <summary>
+	/// Christmas 2026 and New Year 2027 collections the council has moved to the Saturday after, keyed by the scheduled date.
+	/// </summary>
+	private static readonly IReadOnlyDictionary<DateOnly, DateOnly> _saturdayRevisedCollectionDates = new Dictionary<DateOnly, DateOnly>
+	{
+		{ new(2026, 12, 25), new(2026, 12, 26) },
+		{ new(2027, 1, 1), new(2027, 1, 2) },
+	};
+
+	/// <summary>
+	/// Revised household collection dates the council has published for Christmas 2026 and New Year 2027, by postcode
+	/// district. The council's lookup still shows the scheduled dates.
+	/// </summary>
+	/// <remarks>
+	/// The council publishes the changes by area on
+	/// https://www.argyll-bute.gov.uk/rubbish-and-recycling/festive-bin-arrangements. Areas with no household changes
+	/// (Bute, Mid Argyll, Mull, Coll, Colonsay and Tiree) are left out, as are districts that straddle two areas and the
+	/// single Jura and Glen Road green bin round, which can't be told apart by postcode.
+	/// </remarks>
+	private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<DateOnly, DateOnly>> _revisedCollectionDatesByPostcodeDistrict = new Dictionary<string, IReadOnlyDictionary<DateOnly, DateOnly>>
+	{
+		// Helensburgh and Lomond
+		{ "G82", _sundayRevisedCollectionDates },
+		{ "G83", _sundayRevisedCollectionDates },
+		{ "G84", _sundayRevisedCollectionDates },
+		// Dunoon and Cowal
+		{ "PA21", _saturdayRevisedCollectionDates },
+		{ "PA22", _saturdayRevisedCollectionDates },
+		{ "PA23", _saturdayRevisedCollectionDates },
+		{ "PA24", _saturdayRevisedCollectionDates },
+		{ "PA25", _saturdayRevisedCollectionDates },
+		{ "PA26", _saturdayRevisedCollectionDates },
+		{ "PA27", _saturdayRevisedCollectionDates },
+		// Kintyre and Campbeltown
+		{ "PA28", _saturdayRevisedCollectionDates },
+		// Oban and Lorn
+		{ "PA34", _saturdayRevisedCollectionDates },
+		{ "PA35", _saturdayRevisedCollectionDates },
+		{ "PA37", _saturdayRevisedCollectionDates },
+		{ "PA38", _saturdayRevisedCollectionDates },
+	};
+
+	/// <summary>
 	/// The bin collection page URL.
 	/// </summary>
 	private const string _binCollectionUrl = "https://www.argyll-bute.gov.uk/rubbish-and-recycling/household-waste/bin-collection";
@@ -276,9 +327,12 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 				binDays.Add(binDay);
 			}
 
+			var postcodeDistrict = address.Postcode!.Replace(" ", string.Empty).ToUpperInvariant()[..^3];
+			var revisedCollectionDates = _revisedCollectionDatesByPostcodeDistrict.GetValueOrDefault(postcodeDistrict);
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.RescheduleBinDays(binDays, (date, _) => revisedCollectionDates?.GetValueOrDefault(date, date) ?? date),
 			};
 
 			return getBinDaysResponse;
