@@ -48,19 +48,6 @@ public sealed class BankHolidayServiceTests
 		Assert.Equal(expectedDivision, BankHolidayService.GetDivision(postcode));
 	}
 
-	[Theory]
-	[InlineData("2026-12-25", "SW1A 1AA", "Christmas Day")]
-	[InlineData("2026-12-26", "SW1A 1AA", "Boxing Day")]
-	[InlineData("2027-01-01", "BT1 5GS", "New Year's Day")]
-	[InlineData("2027-01-02", "EH1 1YZ", "2nd January")]
-	[InlineData("2027-01-02", "SW1A 1AA", null)] // Only a holiday in Scotland
-	[InlineData("2026-12-28", "SW1A 1AA", null)] // Substitute bank holiday, when most councils collect as normal
-	[InlineData("2026-12-24", "SW1A 1AA", null)]
-	public void GetHoliday_ReturnsHolidayForDateAndPostcode(string date, string postcode, string? expectedHoliday)
-	{
-		Assert.Equal(expectedHoliday, BankHolidayService.GetHoliday(DateOnly.Parse(date), postcode));
-	}
-
 	[Fact]
 	public void ParseBankHolidays_ReturnsTitlesByDivisionAndDate()
 	{

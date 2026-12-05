@@ -198,15 +198,16 @@ public class CollectorsController : ControllerBase
 	}
 
 	/// <summary>
-	/// Marks the bin days in a response that fall on a holiday, so the app can warn that the council may have moved them.
+	/// Marks the bin days in a response that fall on a bank holiday, so the app can warn that the council may have moved
+	/// them.
 	/// </summary>
 	/// <remarks>
 	/// Applied as the response is returned rather than when it is cached, so cached responses are marked too.
 	/// </remarks>
 	/// <param name="response">The bin days response.</param>
-	/// <param name="postcode">The postcode of the address.</param>
+	/// <param name="bankHolidays">Bank holiday titles by date, for the address's part of the UK.</param>
 	/// <returns>The response with its bin days marked.</returns>
-	internal static GetBinDaysResponse MarkHolidays(GetBinDaysResponse response, string postcode)
+	internal static GetBinDaysResponse MarkHolidays(GetBinDaysResponse response, IReadOnlyDictionary<DateOnly, string> bankHolidays)
 	{
 		if (response.BinDays == null)
 		{
@@ -221,7 +222,7 @@ public class CollectorsController : ControllerBase
 				Date = binDay.Date,
 				Address = binDay.Address,
 				Bins = binDay.Bins,
-				Holiday = BankHolidayService.GetHoliday(binDay.Date, postcode),
+				Holiday = bankHolidays.GetValueOrDefault(binDay.Date),
 			})],
 		};
 	}
@@ -445,7 +446,7 @@ public class CollectorsController : ControllerBase
 		{
 			_logger.LogInformation("Returning {BinDayCount} cached bin days for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.", cachedResponse.BinDays!.Count, govUkId, postcode, uid);
 			_metrics.RecordLookup(Endpoints.BinDays, safeGovUkId, Outcomes.CacheHit);
-			return Ok(MarkHolidays(cachedResponse, postcode));
+			return Ok(MarkHolidays(cachedResponse, _bankHolidayService.GetBankHolidays(postcode)));
 		}
 
 		try
@@ -473,7 +474,7 @@ public class CollectorsController : ControllerBase
 				_cache.SetString(cacheKey, JsonConvert.SerializeObject(result), cacheEntryOptions);
 			}
 
-			return Ok(MarkHolidays(result, postcode));
+			return Ok(MarkHolidays(result, _bankHolidayService.GetBankHolidays(postcode)));
 		}
 		catch (SupportedCollectorNotFoundException ex)
 		{

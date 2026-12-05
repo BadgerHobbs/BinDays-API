@@ -37,8 +37,10 @@ internal static class DependencyInjection
 			.As<ICollectorMetrics>()
 			.SingleInstance();
 
-		// Register the bank holiday list. Must be a single instance, as it holds the list fetched from GOV.UK.
+		// Register the bank holiday list. Must be a single instance, as it holds the list fetched from GOV.UK, and is
+		// created at start-up so the list is fetched before the first lookup.
 		builder.RegisterType<BankHolidayService>()
-			.SingleInstance();
+			.SingleInstance()
+			.AutoActivate();
 	}
 }

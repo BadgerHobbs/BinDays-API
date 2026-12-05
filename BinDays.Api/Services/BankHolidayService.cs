@@ -15,9 +15,9 @@ using System.Threading.Tasks;
 /// </summary>
 /// <remarks>
 /// Councils often announce holiday changes in a banner while leaving the original dates in their data, so a
-/// collection on a bank holiday is a useful (if not certain) sign that the dates shown are wrong. The list is held in
-/// memory and refreshed daily in the background, so lookups never wait on GOV.UK. Until the first refresh completes,
-/// or if GOV.UK is unavailable, no bank holidays are returned and nothing is flagged.
+/// collection on a bank holiday is a useful (if not certain) sign that the dates shown are wrong. The list is fetched
+/// at start-up, held in memory and refreshed daily in the background, so lookups never wait on GOV.UK. Until the first
+/// fetch completes, or if GOV.UK is unavailable, no bank holidays are returned and nothing is flagged.
 /// </remarks>
 public sealed class BankHolidayService
 {
@@ -79,6 +79,9 @@ public sealed class BankHolidayService
 	{
 		_httpClientFactory = httpClientFactory;
 		_logger = logger;
+
+		// Fetch the list now, so bin days returned soon after start-up are flagged too.
+		RefreshIfDue();
 	}
 
 	/// <summary>
@@ -101,29 +104,6 @@ public sealed class BankHolidayService
 		}
 
 		return "england-and-wales";
-	}
-
-	/// <summary>
-	/// Gets the holiday a date falls on for a postcode, when councils rarely collect and a collection shown on it has
-	/// likely been moved.
-	/// </summary>
-	/// <remarks>
-	/// These are the days themselves rather than any substitute bank holiday, as most councils collect as normal on a
-	/// substitute day.
-	/// </remarks>
-	/// <param name="date">The date.</param>
-	/// <param name="postcode">The postcode.</param>
-	/// <returns>The name of the holiday, or null if none.</returns>
-	public static string? GetHoliday(DateOnly date, string postcode)
-	{
-		return (date.Month, date.Day) switch
-		{
-			(12, 25) => "Christmas Day",
-			(12, 26) => "Boxing Day",
-			(1, 1) => "New Year's Day",
-			(1, 2) when GetDivision(postcode) == "scotland" => "2nd January",
-			_ => null,
-		};
 	}
 
 	/// <summary>
@@ -166,6 +146,18 @@ public sealed class BankHolidayService
 	}
 
 	/// <summary>
+	/// Gets the bank holidays in the postcode's division.
+	/// </summary>
+	/// <param name="postcode">The postcode.</param>
+	/// <returns>Bank holiday titles by date, or none if the list has not been fetched.</returns>
+	public IReadOnlyDictionary<DateOnly, string> GetBankHolidays(string postcode)
+	{
+		RefreshIfDue();
+
+		return _bankHolidays.GetValueOrDefault(GetDivision(postcode)) ?? new Dictionary<DateOnly, string>();
+	}
+
+	/// <summary>
 	/// Finds the bin days that fall on a bank holiday in the postcode's division.
 	/// </summary>
 	/// <param name="binDays">The bin days to check.</param>
@@ -173,14 +165,7 @@ public sealed class BankHolidayService
 	/// <returns>Each conflicting bin day, with the title of its bank holiday, in date order.</returns>
 	public IReadOnlyList<(BinDay BinDay, string BankHoliday)> FindConflicts(IEnumerable<BinDay> binDays, string postcode)
 	{
-		RefreshIfDue();
-
-		if (!_bankHolidays.TryGetValue(GetDivision(postcode), out var bankHolidays))
-		{
-			return [];
-		}
-
-		return FindConflicts(binDays, bankHolidays);
+		return FindConflicts(binDays, GetBankHolidays(postcode));
 	}
 
 	/// <summary>
@@ -217,7 +202,7 @@ public sealed class BankHolidayService
 			Interlocked.Exchange(ref _nextRefreshTicks, DateTimeOffset.UtcNow.Add(_refreshInterval).UtcTicks);
 			_logger.LogInformation("Refreshed UK bank holidays from GOV.UK for {DivisionCount} divisions.", _bankHolidays.Count);
 		}
-		// Bank holidays only enrich logging, so a GOV.UK outage must never fail a lookup.
+		// Bank holidays only flag dates to check, so a GOV.UK outage must never fail a lookup.
 		catch (Exception ex)
 		{
 			Interlocked.Exchange(ref _nextRefreshTicks, DateTimeOffset.UtcNow.Add(_retryInterval).UtcTicks);
