@@ -104,6 +104,29 @@ public sealed class BankHolidayService
 	}
 
 	/// <summary>
+	/// Gets the holiday a date falls on for a postcode, when councils rarely collect and a collection shown on it has
+	/// likely been moved.
+	/// </summary>
+	/// <remarks>
+	/// These are the days themselves rather than any substitute bank holiday, as most councils collect as normal on a
+	/// substitute day.
+	/// </remarks>
+	/// <param name="date">The date.</param>
+	/// <param name="postcode">The postcode.</param>
+	/// <returns>The name of the holiday, or null if none.</returns>
+	public static string? GetHoliday(DateOnly date, string postcode)
+	{
+		return (date.Month, date.Day) switch
+		{
+			(12, 25) => "Christmas Day",
+			(12, 26) => "Boxing Day",
+			(1, 1) => "New Year's Day",
+			(1, 2) when GetDivision(postcode) == "scotland" => "2nd January",
+			_ => null,
+		};
+	}
+
+	/// <summary>
 	/// Parses the GOV.UK bank holidays feed.
 	/// </summary>
 	/// <param name="json">The feed content.</param>

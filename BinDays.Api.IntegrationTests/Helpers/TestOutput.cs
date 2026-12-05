@@ -184,7 +184,8 @@ internal static class TestOutput
 		foreach (var binDay in orderedBinDays.Take(_maxBinDaysToShow))
 		{
 			var binsOnThisDay = binDay.Bins?.Count ?? 0;
-			summaryBuilder.AppendLine($"{_primaryIndent}{binDay.Date:dd/MM/yyyy} ({binsOnThisDay} bins):");
+			var holiday = binDay.Holiday == null ? string.Empty : $" [{binDay.Holiday}]";
+			summaryBuilder.AppendLine($"{_primaryIndent}{binDay.Date:dd/MM/yyyy} ({binsOnThisDay} bins){holiday}:");
 
 			if (binDay.Bins != null && binsOnThisDay > 0)
 			{
