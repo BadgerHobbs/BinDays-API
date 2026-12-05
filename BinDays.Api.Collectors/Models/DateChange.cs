@@ -3,6 +3,12 @@ namespace BinDays.Api.Collectors.Models;
 /// <summary>
 /// Model which represents a collection the council has published as moving to a different date, such as over Christmas.
 /// </summary>
+/// <remarks>
+/// Collectors pass these to <c>ProcessingUtilities.ProcessBinDays</c>, whether written into the collector or read from
+/// the council's own page. Only use dates the council has published, quoting where each comes from, and remove written
+/// ones once they have passed. A revised date must never also be a scheduled date in the same list, so that a council
+/// later correcting its own lookup can never cause a collection to be moved twice.
+/// </remarks>
 public sealed class DateChange
 {
 	/// <summary>

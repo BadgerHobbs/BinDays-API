@@ -19,6 +19,11 @@ internal abstract class MyBinsAppCollectorBase : GovUkCollectorBase
 	protected abstract IReadOnlyCollection<Bin> BinTypes { get; }
 
 	/// <summary>
+	/// Gets the collection date changes the council has published (e.g. for bank holidays), if any.
+	/// </summary>
+	protected virtual IReadOnlyCollection<DateChange>? DateChanges => null;
+
+	/// <summary>
 	/// The base URL for the MyBins App API.
 	/// </summary>
 	private const string _apiBaseUrl = "https://api.mybinsapp.co.uk";
@@ -176,7 +181,7 @@ internal abstract class MyBinsAppCollectorBase : GovUkCollectorBase
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays, DateChanges),
 			};
 
 			return getBinDaysResponse;

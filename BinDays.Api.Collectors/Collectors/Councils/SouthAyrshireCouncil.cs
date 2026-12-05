@@ -9,7 +9,7 @@ using System.Linq;
 /// <summary>
 /// Collector implementation for South Ayrshire Council.
 /// </summary>
-internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector, IHasDateChanges
+internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "South Ayrshire Council";
@@ -76,7 +76,7 @@ internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector,
 	/// still lists the usual dates. Brown bin collections also move ("Friday 25th December 2026 rescheduled to Thursday
 	/// 24th December 2026"), but brown bins are removed over winter below.
 	/// </remarks>
-	public IReadOnlyCollection<DateChange> DateChanges =>
+	protected override IReadOnlyCollection<DateChange> DateChanges =>
 	[
 		// "General Waste Collections Friday 25th December 2026 rescheduled to Saturday 26th December 2026", and
 		// "Food Recycling Caddies ... Please present caddies by 05:45am on Saturday 26th December and Saturday 2nd January"

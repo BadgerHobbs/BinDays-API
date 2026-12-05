@@ -271,6 +271,7 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 
 			// Iterate through each week, and create a bin day for the collections it contains
 			var binDays = new List<BinDay>();
+			var dateChanges = new List<DateChange>();
 			var year = 0;
 			var previousMonday = DateOnly.MinValue;
 			foreach (var (rawWeekStart, isWeekA) in rawWeekStarts)
@@ -292,13 +293,19 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 				var collectionDate = monday.AddDays(dayOffset);
 				if (bankHolidays.TryGetValue(collectionDate.ToString("d MMMM", CultureInfo.InvariantCulture), out var revised))
 				{
-					collectionDate = DateUtilities.ParseDateExact($"{revised} {collectionDate.Year}", "d MMMM yyyy");
+					var revisedDate = DateUtilities.ParseDateExact($"{revised} {collectionDate.Year}", "d MMMM yyyy");
 
 					// A collection moved out of December lands in the following year
-					if (collectionDate < monday)
+					if (revisedDate < monday)
 					{
-						collectionDate = collectionDate.AddYears(1);
+						revisedDate = revisedDate.AddYears(1);
 					}
+
+					dateChanges.Add(new DateChange
+					{
+						From = collectionDate,
+						To = revisedDate,
+					});
 				}
 
 				var bins = new List<Bin>(weeklyBins);
@@ -322,7 +329,7 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays, dateChanges),
 			};
 
 			return getBinDaysResponse;

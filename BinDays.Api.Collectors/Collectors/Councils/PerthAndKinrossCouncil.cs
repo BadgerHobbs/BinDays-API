@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 /// <summary>
 /// Collector implementation for Perth and Kinross Council.
 /// </summary>
-internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, ICollector, IHasDateChanges
+internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Perth and Kinross Council";
@@ -53,7 +53,9 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 		},
 	];
 
-	/// <inheritdoc/>
+	/// <summary>
+	/// The collection date changes the council has published for Christmas 2026 and New Year 2027.
+	/// </summary>
 	/// <remarks>
 	/// From https://www.pkc.gov.uk/festive-collections, which says "There will be no household or commercial collections
 	/// on 25 and 26 December or 1 and 2 January". Friday collections are left unchanged: in "Western Edge, Muirton,
@@ -61,7 +63,7 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 	/// "any other area of Perth and Kinross" to the Sunday after, but neither the address nor the council's calendar says
 	/// which area a property is in.
 	/// </remarks>
-	public IReadOnlyCollection<DateChange> DateChanges =>
+	private static readonly IReadOnlyCollection<DateChange> _dateChanges =
 	[
 		// "collections due on Saturday 26 December will take place on Monday 28 December"
 		new()
@@ -291,7 +293,7 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays, _dateChanges),
 			};
 
 			return getBinDaysResponse;

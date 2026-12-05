@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 /// <summary>
 /// Collector implementation for North Tyneside Council.
 /// </summary>
-internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollector, IHasDateChanges
+internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "North Tyneside Council";
@@ -53,12 +53,14 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 		},
 	];
 
-	/// <inheritdoc/>
+	/// <summary>
+	/// The collection date changes the council has published for Christmas 2026 and New Year 2027.
+	/// </summary>
 	/// <remarks>
 	/// From https://www.northtyneside.gov.uk/household-rubbish-and-recycling/household-bin-collections/bank-holiday-bin-collections,
 	/// which says "If your collection day is not listed that means there are no changes to your collection".
 	/// </remarks>
-	public IReadOnlyCollection<DateChange> DateChanges =>
+	private static readonly IReadOnlyCollection<DateChange> _dateChanges =
 	[
 		// "Christmas week 2026", "Your usual collection | Your Christmas collection": "Friday 25 December | Sunday 27 December"
 		new()
@@ -195,7 +197,7 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays, _dateChanges),
 			};
 
 			return getBinDaysResponse;

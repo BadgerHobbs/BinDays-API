@@ -54,6 +54,69 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	];
 
 	/// <summary>
+	/// The collection date changes the council has published for Christmas 2026 and New Year 2027 in Dunoon and Cowal,
+	/// Kintyre and Campbeltown, and Oban and Lorn.
+	/// </summary>
+	/// <remarks>
+	/// From https://www.argyll-bute.gov.uk/rubbish-and-recycling/festive-bin-arrangements, which says the same for each
+	/// of those areas.
+	/// </remarks>
+	private static readonly IReadOnlyCollection<DateChange> _saturdayDateChanges =
+	[
+		// "Collections due on Friday 25th December will instead be carried out on Saturday 26th December."
+		new()
+		{
+			From = new(2026, 12, 25),
+			To = new(2026, 12, 26),
+		},
+		// "Collections due on Friday 1st January will instead be carried out on Saturday 2nd January."
+		new()
+		{
+			From = new(2027, 1, 1),
+			To = new(2027, 1, 2),
+		},
+	];
+
+	/// <summary>
+	/// The collection date changes the council has published for Christmas 2026 and New Year 2027 in Helensburgh and Lomond.
+	/// </summary>
+	/// <remarks>
+	/// From https://www.argyll-bute.gov.uk/rubbish-and-recycling/festive-bin-arrangements.
+	/// </remarks>
+	private static readonly IReadOnlyCollection<DateChange> _sundayDateChanges =
+	[
+		// "Household rubbish and recycling collections due on Friday 25th December will instead be carried out on Sunday 27th December."
+		new()
+		{
+			From = new(2026, 12, 25),
+			To = new(2026, 12, 27),
+		},
+		// "Household rubbish and recycling collections due on Friday 1st January will instead be carried out on Sunday 3rd January."
+		new()
+		{
+			From = new(2027, 1, 1),
+			To = new(2027, 1, 3),
+		},
+	];
+
+	/// <summary>
+	/// The collection date changes for each area, keyed by the area prefix of the collection route the property's
+	/// calendar is named after (e.g. "LOM_19.pdf" in Helensburgh and Lomond).
+	/// </summary>
+	/// <remarks>
+	/// Household collections in the other areas run as normal, apart from one round in Islay and Jura that is left out,
+	/// as it covers only part of that area: "Household green bin collections due on Jura and the Glen Road on Friday
+	/// 25th December will instead be carried out on Tuesday 22nd December".
+	/// </remarks>
+	private static readonly IReadOnlyDictionary<string, IReadOnlyCollection<DateChange>> _dateChangesByRouteArea = new Dictionary<string, IReadOnlyCollection<DateChange>>
+	{
+		{ "COW", _saturdayDateChanges }, // Dunoon and Cowal
+		{ "KIN", _saturdayDateChanges }, // Kintyre and Campbeltown
+		{ "LORN", _saturdayDateChanges }, // Oban and Lorn
+		{ "LOM", _sundayDateChanges }, // Helensburgh and Lomond
+	};
+
+	/// <summary>
 	/// The bin collection page URL.
 	/// </summary>
 	private const string _binCollectionUrl = "https://www.argyll-bute.gov.uk/rubbish-and-recycling/household-waste/bin-collection";
@@ -80,6 +143,12 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	/// </summary>
 	[GeneratedRegex(@"<tr class=""[^""]+"">\s*<td>(?<service>[^<]+)</td>\s*<td>(?<collectionDate>[^<]+)</td>")]
 	private static partial Regex BinDayRegex();
+
+	/// <summary>
+	/// Regex for the area prefix of the collection route the property's calendar is named after.
+	/// </summary>
+	[GeneratedRegex(@"binroutes/\d{4}/(?<area>[A-Z]+)_\d+\.pdf")]
+	private static partial Regex RouteAreaRegex();
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
@@ -276,9 +345,12 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 				binDays.Add(binDay);
 			}
 
+			// Properties with no route calendar, or in an area with no changes, keep their scheduled dates
+			var routeArea = RouteAreaRegex().Match(clientSideResponse.Content).Groups["area"].Value;
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays, _dateChangesByRouteArea.GetValueOrDefault(routeArea)),
 			};
 
 			return getBinDaysResponse;

@@ -37,8 +37,9 @@ public class ProcessingUtilitiesTests
 	}
 
 	[Fact]
-	public void ApplyDateChanges_MovesEachMatchingBinAndMergesInDateOrder()
+	public void ProcessBinDays_WithDateChanges_MovesEachMatchingBinBeforeDroppingPastDates()
 	{
+		var today = DateOnly.FromDateTime(DateTime.Now);
 		var address = new Address { Postcode = "AB1 2CD", Uid = "1" };
 		var generalWaste = new Bin { Name = "General Waste", Colour = BinColour.Black, Keys = ["General"] };
 		var recycling = new Bin { Name = "Recycling", Colour = BinColour.Blue, Keys = ["Recycling"] };
@@ -47,28 +48,26 @@ public class ProcessingUtilitiesTests
 
 		BinDay[] binDays =
 		[
-			new() { Date = new(2027, 1, 1), Address = address, Bins = [ generalWaste ] },
-			new() { Date = new(2026, 12, 25), Address = address, Bins = [ generalWaste, recycling, glass ] },
-			new() { Date = new(2026, 12, 26), Address = address, Bins = [ gardenWaste ] },
+			new() { Date = today.AddDays(-1), Address = address, Bins = [generalWaste, recycling] },
+			new() { Date = today.AddDays(7), Address = address, Bins = [generalWaste, recycling, glass] },
+			new() { Date = today.AddDays(8), Address = address, Bins = [gardenWaste] },
 		];
 
 		DateChange[] dateChanges =
 		[
-			new() { From = new(2026, 12, 25), To = new(2026, 12, 26), Bins = [ "General Waste" ] },
-			new() { From = new(2026, 12, 25), To = new(2026, 12, 27), Bins = [ "Recycling" ] },
-			new() { From = new(2027, 1, 1), To = new(2027, 1, 2) },
+			new() { From = today.AddDays(-1), To = today.AddDays(1), Bins = ["General Waste"] },
+			new() { From = today.AddDays(7), To = today.AddDays(8), Bins = ["General Waste"] },
+			new() { From = today.AddDays(7), To = today.AddDays(9), Bins = ["Recycling"] },
 		];
 
-		var result = ProcessingUtilities.ApplyDateChanges(binDays, dateChanges);
+		var result = ProcessingUtilities.ProcessBinDays(binDays, dateChanges);
 
-		// Glass has no change, so stays on Christmas Day, while general waste joins the garden waste on Boxing Day
-		Assert.Equal(
-			[new(2026, 12, 25), new(2026, 12, 26), new(2026, 12, 27), new(2027, 1, 2)],
-			result.Select(binDay => binDay.Date)
-		);
-		Assert.Equal([glass], result.ElementAt(0).Bins);
-		Assert.Equal([generalWaste, gardenWaste], result.ElementAt(1).Bins);
-		Assert.Equal([recycling], result.ElementAt(2).Bins);
-		Assert.Equal([generalWaste], result.ElementAt(3).Bins);
+		// Yesterday's general waste moved to tomorrow is kept while yesterday's recycling is dropped, and glass, with no
+		// change, stays put while the general waste collected with it joins the garden waste the day after
+		Assert.Equal([today.AddDays(1), today.AddDays(7), today.AddDays(8), today.AddDays(9)], result.Select(binDay => binDay.Date));
+		Assert.Equal([generalWaste], result.ElementAt(0).Bins);
+		Assert.Equal([glass], result.ElementAt(1).Bins);
+		Assert.Equal(["Garden Waste", "General Waste"], result.ElementAt(2).Bins.Select(bin => bin.Name).Order());
+		Assert.Equal([recycling], result.ElementAt(3).Bins);
 	}
 }

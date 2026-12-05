@@ -66,14 +66,19 @@ public static partial class ProcessingUtilities
 	}
 
 	/// <summary>
-	/// Processes a collection of BinDay objects by filtering for future dates and merging by date.
+	/// Processes a collection of BinDay objects by moving any collections the council has changed, filtering for
+	/// future dates and merging by date.
 	/// </summary>
 	/// <param name="binDays">The collection of BinDay objects to process.</param>
+	/// <param name="dateChanges">The collection date changes the council has published (e.g. for bank holidays), if any.</param>
 	/// <returns>A read-only collection of processed BinDay objects.</returns>
-	public static IReadOnlyCollection<BinDay> ProcessBinDays(IEnumerable<BinDay> binDays)
+	public static IReadOnlyCollection<BinDay> ProcessBinDays(IEnumerable<BinDay> binDays, IReadOnlyCollection<DateChange>? dateChanges = null)
 	{
+		// Move changed collections first, so a collection moved from a past date to a future one is kept
+		var changedBinDays = dateChanges == null ? binDays : ApplyDateChanges(binDays, dateChanges);
+
 		// Filter out bin days in the past
-		var futureBinDays = GetFutureBinDays(binDays);
+		var futureBinDays = GetFutureBinDays(changedBinDays);
 
 		// Merge the bin days
 		var mergedBinDays = MergeBinDays(futureBinDays);
@@ -119,22 +124,20 @@ public static partial class ProcessingUtilities
 	}
 
 	/// <summary>
-	/// Moves each bin collected on a changed date to the date the council has published for it, then merges the bin
-	/// days by date in date order.
+	/// Moves each bin collected on a changed date to the date the council has published for it, leaving one bin per
+	/// BinDay object to be merged by date afterwards.
 	/// </summary>
 	/// <param name="binDays">The collection of BinDay objects to change.</param>
 	/// <param name="dateChanges">The collection date changes the council has published.</param>
-	/// <returns>A read-only collection of changed and merged BinDay objects.</returns>
-	public static IReadOnlyCollection<BinDay> ApplyDateChanges(IEnumerable<BinDay> binDays, IReadOnlyCollection<DateChange> dateChanges)
+	/// <returns>The changed BinDay objects, one per bin.</returns>
+	private static IEnumerable<BinDay> ApplyDateChanges(IEnumerable<BinDay> binDays, IReadOnlyCollection<DateChange> dateChanges)
 	{
-		var changedBinDays = binDays.SelectMany(binDay => binDay.Bins.Select(bin => new BinDay
+		return binDays.SelectMany(binDay => binDay.Bins.Select(bin => new BinDay
 		{
 			Date = dateChanges.FirstOrDefault(dateChange => dateChange.From == binDay.Date && (dateChange.Bins == null || dateChange.Bins.Contains(bin.Name)))?.To ?? binDay.Date,
 			Address = binDay.Address,
 			Bins = [bin],
 		}));
-
-		return [.. MergeBinDays(changedBinDays).OrderBy(binDay => binDay.Date)];
 	}
 
 	/// <summary>
