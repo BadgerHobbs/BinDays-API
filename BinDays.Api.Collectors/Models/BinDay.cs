@@ -19,4 +19,10 @@ public sealed class BinDay
 	/// Gets bin day bins.
 	/// </summary>
 	required public IReadOnlyCollection<Bin> Bins { get; init; }
+
+	/// <summary>
+	/// Gets the bank holiday the bin day falls on (e.g. "Christmas Day"), or null if none. Councils often move bank
+	/// holiday collections without updating their own lookup, so the date may be wrong.
+	/// </summary>
+	public string? Holiday { get; init; }
 }
