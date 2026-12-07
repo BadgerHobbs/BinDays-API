@@ -103,8 +103,9 @@ public class NoticeUtilitiesTests
 	[InlineData("Christmas and New Year 2026 collection changes", "2027-01-31")]
 	[InlineData("Festive collections 2026/27", "2027-01-31")]
 	[InlineData("Festive collections 2026 to 2027", "2027-01-31")]
-	[InlineData("Friday 25th December 2026 moves to Saturday 26th December 2026", "2027-01-31")]
-	[InlineData("Friday 1 January 2027 moves to Saturday 2 January 2027", "2027-01-31")]
+	[InlineData("Friday 25th December 2026 moves to Saturday 26th December 2026", "2026-12-26")]
+	[InlineData("Friday 1 January 2027 moves to Saturday 2 January 2027", "2027-01-02")]
+	[InlineData("Christmas 2026: no garden waste from Friday 25th December 2026, resuming Saturday 9th January 2027", "2027-01-09")]
 	[InlineData("Christmas 2026: the last changed collection is Monday 8 February 2027", "2027-02-08")]
 	public void GetChristmasNoticeUntil_UsesTheYearInTheNotice(string text, string expected)
 	{

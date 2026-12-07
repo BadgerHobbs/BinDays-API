@@ -144,8 +144,9 @@ public static partial class NoticeUtilities
 	/// </summary>
 	/// <remarks>
 	/// The year comes from the notice itself: a heading such as "Christmas 2026" or "2026/27", or a December or
-	/// January date that states its year. The notice then applies until 31 January, or until the last date it
-	/// states if that is later. Without a year the notice could be last year's, so null is returned.
+	/// January date that states its year. The notice then applies until the last date it states, after which the
+	/// changes it describes are over, or until 31 January if it states no dates. Without a year the notice could be
+	/// last year's, so null is returned.
 	/// </remarks>
 	/// <param name="text">The notice text.</param>
 	/// <returns>The last date the notice applies to, or null if the notice doesn't say which Christmas it is for.</returns>
@@ -175,14 +176,12 @@ public static partial class NoticeUtilities
 			return null;
 		}
 
-		var until = new DateOnly(christmasYear.Value + 1, 1, 31);
-
-		if (dates.Count > 0 && dates.Max() > until)
+		if (dates.Count > 0)
 		{
-			until = dates.Max();
+			return dates.Max();
 		}
 
-		return until;
+		return new DateOnly(christmasYear.Value + 1, 1, 31);
 	}
 
 	/// <summary>
