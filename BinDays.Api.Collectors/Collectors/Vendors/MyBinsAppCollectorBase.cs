@@ -13,6 +13,9 @@ using System.Text.Json;
 internal abstract class MyBinsAppCollectorBase : GovUkCollectorBase
 {
 	/// <inheritdoc/>
+	public abstract Uri WebsiteUrl { get; }
+
+	/// <inheritdoc/>
 	protected abstract int AuthorityId { get; }
 
 	/// <inheritdoc/>
@@ -142,10 +145,18 @@ internal abstract class MyBinsAppCollectorBase : GovUkCollectorBase
 
 			var dataArray = root.GetProperty("dataArray");
 			var binDays = new List<BinDay>();
+			var notices = new Dictionary<string, Notice>();
 
 			// Iterate through each bin event, and create a new bin day object
 			foreach (var item in dataArray.EnumerateArray())
 			{
+				// A custom period is a council notice repeated on every day it covers, not a collection
+				if (item.TryGetProperty("type", out var type) && type.GetString() == "custom_period")
+				{
+					AddCustomPeriodNotice(notices, item);
+					continue;
+				}
+
 				var binName = item.GetProperty("title").GetString()?.Trim();
 				if (string.IsNullOrEmpty(binName))
 				{
@@ -177,6 +188,7 @@ internal abstract class MyBinsAppCollectorBase : GovUkCollectorBase
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				Notices = notices.Count > 0 ? [.. notices.Values] : null,
 			};
 
 			return getBinDaysResponse;
@@ -184,5 +196,38 @@ internal abstract class MyBinsAppCollectorBase : GovUkCollectorBase
 
 		// Throw exception for invalid request
 		throw new InvalidOperationException("Invalid client-side request.");
+	}
+
+	/// <summary>
+	/// Adds the notice for a custom period, such as festive collection changes, once per period.
+	/// </summary>
+	/// <remarks>
+	/// The council sets each period's text and its from and to dates. A period without its text or dates is skipped
+	/// rather than failing the lookup, as notices are optional.
+	/// </remarks>
+	/// <param name="notices">The notices found so far, by custom period id.</param>
+	/// <param name="item">The custom period event.</param>
+	private void AddCustomPeriodNotice(Dictionary<string, Notice> notices, JsonElement item)
+	{
+		var id = item.TryGetProperty("custom_period_id", out var idElement) ? idElement.GetString() : null;
+
+		if (id == null || notices.ContainsKey(id)
+			|| !item.TryGetProperty("from_date", out var fromElement)
+			|| !item.TryGetProperty("to_date", out var toElement)
+			|| !DateOnly.TryParseExact(fromElement.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from)
+			|| !DateOnly.TryParseExact(toElement.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var until))
+		{
+			return;
+		}
+
+		var title = item.TryGetProperty("title", out var titleElement) ? titleElement.GetString() : null;
+		var description = item.TryGetProperty("description", out var descriptionElement) ? descriptionElement.GetString() : null;
+
+		var notice = NoticeUtilities.CreateNotice($"<p>{title}</p>{description}", WebsiteUrl, until, from);
+
+		if (notice != null)
+		{
+			notices[id] = notice;
+		}
 	}
 }

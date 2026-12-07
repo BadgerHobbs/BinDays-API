@@ -15,7 +15,7 @@ internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
 	public string Name => "South Ayrshire Council";
 
 	/// <inheritdoc/>
-	public Uri WebsiteUrl => new("https://www.south-ayrshire.gov.uk/");
+	public override Uri WebsiteUrl => new("https://www.south-ayrshire.gov.uk/");
 
 	/// <inheritdoc/>
 	public override string GovUkId => "south-ayrshire";
@@ -87,6 +87,7 @@ internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
 			{
 				BinDays = [.. filteredBinDays],
 				NextClientSideRequest = response.NextClientSideRequest,
+				Notices = response.Notices,
 			};
 		}
 
