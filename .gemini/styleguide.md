@@ -262,6 +262,17 @@ Collectors are intentionally designed to be "brittle"—they are expected to fai
 - **Why?** This ensures errors are not hidden. When a collector fails, the error is captured and logged at a higher level with a clear stack trace
 - **Custom Exceptions**: For predictable, high-level failures (e.g. postcode not found), create and throw a custom exception (e.g. `GovUkIdNotFoundException`)
 
+### Council Notices (the one exception)
+
+Some councils publish collection changes (Christmas and New Year especially) only as text on their website. A collector can return that text as a `Notice` in `GetBinDaysResponse.Notices`, and the app shows it as the council's notice with a link to the page.
+
+- **A notice is optional**: if the notice is missing, the page has moved, or the notice page fails to load, return the bin days without a notice. Don't throw. Notices come and go with the season, so a missing one isn't a broken collector
+- **Use `NoticeUtilities`**: `CreateNotice` turns the HTML into plain text and shortens it, and returns null if nothing is left
+- **Always set `Until`**: from the notice itself, e.g. `NoticeUtilities.GetChristmasNoticeUntil(text)`. If the notice doesn't say which year it's for, return no notice, so last year's notice is never shown. The API drops notices once `Until` has passed
+- **Only set `From` when the council states it.** Never infer it
+- **Pass the notice between steps** in `ClientSideOptions.Metadata`, like any other state
+- **Integration tests don't require a notice**, as it is seasonal. The test summary prints any notice that is returned
+
 ---
 
 # Part 2: Implementation Guidelines (Do's and Don'ts)

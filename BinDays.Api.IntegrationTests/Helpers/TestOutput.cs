@@ -23,11 +23,13 @@ internal static class TestOutput
 	/// <param name="collector">The collector instance used in the test.</param>
 	/// <param name="addresses">The list of addresses retrieved.</param>
 	/// <param name="binDays">The list of bin days retrieved.</param>
+	/// <param name="notices">The council's notices retrieved with the bin days, if any.</param>
 	public static void WriteTestSummary(
 		ITestOutputHelper outputHelper,
 		TestCollector collector,
 		IReadOnlyCollection<Address> addresses,
-		IReadOnlyCollection<BinDay> binDays)
+		IReadOnlyCollection<BinDay> binDays,
+		IReadOnlyCollection<Notice>? notices)
 	{
 		var summaryBuilder = new StringBuilder();
 
@@ -36,6 +38,7 @@ internal static class TestOutput
 		AppendAddressDetails(summaryBuilder, addresses);
 		AppendBinTypesDetails(summaryBuilder, binDays);
 		AppendBinDayDetails(summaryBuilder, binDays);
+		AppendNoticeDetails(summaryBuilder, notices);
 		AppendSummaryFooter(summaryBuilder);
 
 		outputHelper.WriteLine(summaryBuilder.ToString());
@@ -171,6 +174,36 @@ internal static class TestOutput
 			var orderedBinDays = binDays.OrderBy(bd => bd.Date).ToList();
 			AppendLimitedBinDays(summaryBuilder, orderedBinDays);
 			AppendMoreBinDaysIndicator(summaryBuilder, binDaysCount);
+		}
+	}
+
+	/// <summary>
+	/// Appends the council's notices to the StringBuilder, if any were returned.
+	/// </summary>
+	/// <param name="summaryBuilder">The StringBuilder to append to.</param>
+	/// <param name="notices">The collection of notices.</param>
+	private static void AppendNoticeDetails(StringBuilder summaryBuilder, IReadOnlyCollection<Notice>? notices)
+	{
+		if (notices == null || notices.Count == 0)
+		{
+			return;
+		}
+
+		var noticesHeaderText = $" Notices ({notices.Count}) ";
+		summaryBuilder.AppendLine(CreateCenteredHeader(noticesHeaderText, _borderWidth, '-'));
+		summaryBuilder.AppendLine();
+
+		foreach (var notice in notices)
+		{
+			var from = notice.From.HasValue ? $"{notice.From:dd/MM/yyyy}" : "now";
+			summaryBuilder.AppendLine($"{_primaryIndent}{from} to {notice.Until:dd/MM/yyyy}, {notice.Url}");
+
+			foreach (var line in notice.Text.Split('\n'))
+			{
+				summaryBuilder.AppendLine($"{_secondaryIndent}{line}");
+			}
+
+			summaryBuilder.AppendLine();
 		}
 	}
 

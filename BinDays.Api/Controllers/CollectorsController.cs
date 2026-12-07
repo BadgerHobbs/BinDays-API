@@ -198,6 +198,34 @@ public class CollectorsController : ControllerBase
 	}
 
 	/// <summary>
+	/// Removes the notices whose last date has passed in the UK.
+	/// </summary>
+	/// <remarks>
+	/// Applied to cached and fresh responses alike, so a notice stops being shown the day after its last date without
+	/// waiting for the cache entry to expire. The cache keeps the response as the collector returned it.
+	/// </remarks>
+	/// <param name="response">The bin days response.</param>
+	/// <param name="utcNow">The current time.</param>
+	/// <returns>The response without expired notices, with <see cref="GetBinDaysResponse.Notices"/> null if none remain.</returns>
+	internal static GetBinDaysResponse RemoveExpiredNotices(GetBinDaysResponse response, DateTimeOffset utcNow)
+	{
+		if (response.Notices == null)
+		{
+			return response;
+		}
+
+		var ukToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, _ukTimeZone).Date);
+		var currentNotices = response.Notices.Where(notice => notice.Until >= ukToday).ToList();
+
+		return new GetBinDaysResponse
+		{
+			NextClientSideRequest = response.NextClientSideRequest,
+			BinDays = response.BinDays,
+			Notices = currentNotices.Count > 0 ? [.. currentNotices] : null,
+		};
+	}
+
+	/// <summary>
 	/// Gets all the collectors.
 	/// </summary>
 	/// <returns>An enumerable collection of collectors or an error response.</returns>
@@ -416,7 +444,7 @@ public class CollectorsController : ControllerBase
 		{
 			_logger.LogInformation("Returning {BinDayCount} cached bin days for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.", cachedResponse.BinDays!.Count, govUkId, postcode, uid);
 			_metrics.RecordLookup(Endpoints.BinDays, safeGovUkId, Outcomes.CacheHit);
-			return Ok(cachedResponse);
+			return Ok(RemoveExpiredNotices(cachedResponse, DateTimeOffset.UtcNow));
 		}
 
 		try
@@ -433,7 +461,8 @@ public class CollectorsController : ControllerBase
 			if (result.NextClientSideRequest == null)
 			{
 				_logger.WithJsonData("BinDays", result.BinDays)
-					.LogInformation("Successfully retrieved {BinDayCount} bin days for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.", result.BinDays!.Count, govUkId, postcode, uid);
+					.WithJsonData("Notices", result.Notices)
+					.LogInformation("Successfully retrieved {BinDayCount} bin days and {NoticeCount} notice(s) for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.", result.BinDays!.Count, result.Notices?.Count ?? 0, govUkId, postcode, uid);
 
 				LogBankHolidayConflicts(result.BinDays!, govUkId, postcode, uid);
 
@@ -444,7 +473,7 @@ public class CollectorsController : ControllerBase
 				_cache.SetString(cacheKey, JsonConvert.SerializeObject(result), cacheEntryOptions);
 			}
 
-			return Ok(result);
+			return Ok(RemoveExpiredNotices(result, DateTimeOffset.UtcNow));
 		}
 		catch (SupportedCollectorNotFoundException ex)
 		{

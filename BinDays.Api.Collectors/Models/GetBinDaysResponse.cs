@@ -16,4 +16,9 @@ public sealed class GetBinDaysResponse
 	/// Gets the list of bin days found, if no further client-side requests are required.
 	/// </summary>
 	public IReadOnlyCollection<BinDay>? BinDays { get; init; }
+
+	/// <summary>
+	/// Gets the council's notices about its collections, if it publishes any, returned alongside the bin days.
+	/// </summary>
+	public IReadOnlyCollection<Notice>? Notices { get; init; }
 }
