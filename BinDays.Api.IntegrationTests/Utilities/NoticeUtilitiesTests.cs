@@ -1,5 +1,6 @@
 namespace BinDays.Api.IntegrationTests.Utilities;
 
+using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using Xunit;
@@ -37,12 +38,64 @@ public class NoticeUtilitiesTests
 	public void CreateNotice_ShortensLongTextAtASentence()
 	{
 		var sentence = "Collections over Christmas will be one day later than usual. ";
-		var html = string.Concat(Enumerable.Repeat(sentence, 20));
+		var html = string.Concat(Enumerable.Repeat(sentence, 40));
 
 		var notice = NoticeUtilities.CreateNotice(html, _url, new DateOnly(2027, 1, 31))!;
 
 		Assert.True(notice.Text.Length <= NoticeUtilities.MaxTextLength);
+		Assert.True(notice.Text.Length > NoticeUtilities.MaxTextLength / 2);
 		Assert.EndsWith("usual.", notice.Text);
+	}
+
+	[Fact]
+	public void GetFromMetadata_ReturnsTheNoticeCarriedFromAnEarlierStep()
+	{
+		var notice = NoticeUtilities.CreateNotice("Christmas 2026 changes", _url, new DateOnly(2027, 1, 31), new DateOnly(2026, 12, 25))!;
+
+		var clientSideResponse = new ClientSideResponse
+		{
+			RequestId = 2,
+			StatusCode = 200,
+			Headers = [],
+			Content = string.Empty,
+			ReasonPhrase = "OK",
+			Options = new ClientSideOptions
+			{
+				Metadata =
+				{
+					{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
+				},
+			},
+		};
+
+		var carried = NoticeUtilities.GetFromMetadata(clientSideResponse)!;
+
+		Assert.Equal(notice.Text, carried.Text);
+		Assert.Equal(notice.Url, carried.Url);
+		Assert.Equal(notice.From, carried.From);
+		Assert.Equal(notice.Until, carried.Until);
+	}
+
+	[Fact]
+	public void GetFromMetadata_ReturnsNullWhenNoNoticeWasCarried()
+	{
+		var clientSideResponse = new ClientSideResponse
+		{
+			RequestId = 2,
+			StatusCode = 200,
+			Headers = [],
+			Content = string.Empty,
+			ReasonPhrase = "OK",
+			Options = new ClientSideOptions
+			{
+				Metadata =
+				{
+					{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(null) },
+				},
+			},
+		};
+
+		Assert.Null(NoticeUtilities.GetFromMetadata(clientSideResponse));
 	}
 
 	[Theory]

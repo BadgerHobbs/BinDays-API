@@ -3,6 +3,7 @@ namespace BinDays.Api.Collectors.Utilities;
 using BinDays.Api.Collectors.Models;
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -17,7 +18,12 @@ public static partial class NoticeUtilities
 	/// <summary>
 	/// The maximum length of a notice's text, so it fits in a banner.
 	/// </summary>
-	public const int MaxTextLength = 500;
+	public const int MaxTextLength = 1500;
+
+	/// <summary>
+	/// The client-side request metadata key a notice is carried in between request steps.
+	/// </summary>
+	public const string MetadataKey = "notice";
 
 	/// <summary>
 	/// Regex for script and style elements, whose content is not text.
@@ -26,13 +32,19 @@ public static partial class NoticeUtilities
 	private static partial Regex NonTextElementRegex();
 
 	/// <summary>
-	/// Regex for tags that end a line of text.
+	/// Regex for tags that start or end a line of text.
 	/// </summary>
-	[GeneratedRegex(@"<br\s*/?>|</(p|div|li|h[1-6]|tr|ul|ol|table|section|article)>", RegexOptions.IgnoreCase)]
+	[GeneratedRegex(@"<br\s*/?>|</?(p|div|li|h[1-6]|tr|ul|ol|table|section|article)\b[^>]*>", RegexOptions.IgnoreCase)]
 	private static partial Regex LineBreakTagRegex();
 
 	/// <summary>
-	/// Regex for any remaining HTML tag.
+	/// Regex for the end of a table cell, which separates it from the next cell.
+	/// </summary>
+	[GeneratedRegex(@"</t[dh]>", RegexOptions.IgnoreCase)]
+	private static partial Regex CellEndTagRegex();
+
+	/// <summary>
+	/// Regex for any remaining HTML tag, all of which are inline.
 	/// </summary>
 	[GeneratedRegex(@"<[^>]+>")]
 	private static partial Regex TagRegex();
@@ -90,7 +102,8 @@ public static partial class NoticeUtilities
 	{
 		var text = NonTextElementRegex().Replace(html, string.Empty);
 		text = LineBreakTagRegex().Replace(text, "\n");
-		text = TagRegex().Replace(text, " ");
+		text = CellEndTagRegex().Replace(text, " ");
+		text = TagRegex().Replace(text, string.Empty);
 		text = WebUtility.HtmlDecode(text);
 
 		var lines = text
@@ -170,6 +183,28 @@ public static partial class NoticeUtilities
 		}
 
 		return until;
+	}
+
+	/// <summary>
+	/// Converts a notice to a client-side request metadata value, to carry it to a later request step.
+	/// </summary>
+	/// <param name="notice">The notice, or null if there is none.</param>
+	/// <returns>The metadata value, empty if there is no notice.</returns>
+	public static string ToMetadataValue(Notice? notice) => notice == null ? string.Empty : JsonSerializer.Serialize(notice);
+
+	/// <summary>
+	/// Gets the notice carried in a client-side response's metadata under <see cref="MetadataKey"/>.
+	/// </summary>
+	/// <param name="clientSideResponse">The client-side response.</param>
+	/// <returns>The notice, or null if none was carried.</returns>
+	public static Notice? GetFromMetadata(ClientSideResponse clientSideResponse)
+	{
+		if (!clientSideResponse.Options.Metadata.TryGetValue(MetadataKey, out var value) || value.Length == 0)
+		{
+			return null;
+		}
+
+		return JsonSerializer.Deserialize<Notice>(value);
 	}
 
 	/// <summary>
