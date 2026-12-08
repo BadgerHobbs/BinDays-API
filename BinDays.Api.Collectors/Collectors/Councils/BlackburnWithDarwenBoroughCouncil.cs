@@ -5,18 +5,18 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
+using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Blackburn with Darwen Borough Council.
 /// </summary>
-internal sealed class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, ICollector
+internal sealed partial class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Blackburn with Darwen Borough Council";
 
 	/// <inheritdoc/>
-	public Uri WebsiteUrl => new("https://mybins.blackburn.gov.uk/");
+	public Uri WebsiteUrl => new("https://blackburn.gov.uk/waste-collection-schedule");
 
 	/// <inheritdoc/>
 	public override string GovUkId => "blackburn-with-darwen";
@@ -30,34 +30,51 @@ internal sealed class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, IC
 		{
 			Name = "General Waste",
 			Colour = new("Burgundy", "#B8253F"),
-			Keys = [ "refuse bin" ],
+			Keys = [ "refuse" ],
 		},
 		new()
 		{
 			Name = "Paper & Cardboard Recycling",
 			Colour = BinColour.Blue,
-			Keys = [ "paper and cardboard bin" ],
+			Keys = [ "paper and cardboard" ],
 		},
 		new()
 		{
 			Name = "Glass, Tins & Plastics Recycling",
 			Colour = BinColour.Grey,
-			Keys = [ "glass, tins and plastics bin" ],
+			Keys = [ "glass" ],
 		},
 		new()
 		{
 			Name = "Garden Waste",
 			Colour = BinColour.Brown,
-			Keys = [ "greenwaste bin" ],
+			Keys = [ "garden" ],
 		},
 		new()
 		{
 			Name = "Food Waste",
 			Colour = BinColour.Grey,
-			Keys = [ "Food Waste Caddy" ],
+			Keys = [ "food" ],
 			Type = BinType.Caddy,
 		},
 	];
+
+	/// <summary>
+	/// The base URL for the waste collection schedule service.
+	/// </summary>
+	private const string _scheduleUrl = "https://blackburn.gov.uk/waste-collection-schedule";
+
+	/// <summary>
+	/// Regex for extracting addresses from the HTML response.
+	/// </summary>
+	[GeneratedRegex(@"<option value=""(?<uid>[^""]*)""[^>]*>\s*(?<address>[^<]+)\s*</option>")]
+	private static partial Regex AddressRegex();
+
+	/// <summary>
+	/// Regex for extracting bin collection dates and services.
+	/// </summary>
+	[GeneratedRegex(@"<li class=""waste-collection__day[^""]*"">[\s\S]*?datetime=""(?<date>[^""]+)""[\s\S]*?waste-collection__day--type"">\s*(?<service>[^<]+)\s*<")]
+	private static partial Regex BinDaysRegex();
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
@@ -68,7 +85,7 @@ internal sealed class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, IC
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"https://mybins.blackburn.gov.uk/api/mybins/getproperties?text={postcode}",
+				Url = $"{_scheduleUrl}/find?postcode={postcode}",
 				Method = "GET",
 			};
 
@@ -82,17 +99,24 @@ internal sealed class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, IC
 		// Process addresses from response
 		else if (clientSideResponse.RequestId == 1)
 		{
-			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
+			var rawAddresses = AddressRegex().Matches(clientSideResponse.Content)!;
 
 			// Iterate through each address, and create a new address object
 			var addresses = new List<Address>();
-			foreach (var rawAddress in jsonDoc.RootElement.EnumerateArray())
+			foreach (Match rawAddress in rawAddresses)
 			{
+				var uid = rawAddress.Groups["uid"].Value.Trim();
+
+				if (string.IsNullOrWhiteSpace(uid))
+				{
+					continue;
+				}
+
 				var address = new Address
 				{
-					Property = rawAddress.GetProperty("FullAddress").GetString()!.Trim(),
+					Property = rawAddress.Groups["address"].Value.Trim(),
 					Postcode = postcode,
-					Uid = rawAddress.GetProperty("UPRN").GetString()!,
+					Uid = uid,
 				};
 
 				addresses.Add(address);
@@ -113,16 +137,13 @@ internal sealed class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, IC
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// The council website requests the calendar a month at a time, starting with the current month
-		var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Europe/London"));
-
-		// Prepare client-side request for getting the current month's bin days
+		// Prepare client-side request for getting bin days
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"https://mybins.blackburn.gov.uk/api/mybins/getbincollectiondays?uprn={address.Uid}&month={today.Month}&year={today.Year}",
+				Url = $"{_scheduleUrl}/view/{address.Uid!}",
 				Method = "GET",
 			};
 
@@ -133,40 +154,29 @@ internal sealed class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, IC
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting the next month's bin days
+		// Process bin days from response
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var nextMonth = today.AddMonths(1);
+			var rawBinDays = BinDaysRegex().Matches(clientSideResponse.Content)!;
 
-			var clientSideRequest = new ClientSideRequest
+			// Iterate through each bin day, and create a new bin day object
+			var binDays = new List<BinDay>();
+			foreach (Match rawBinDay in rawBinDays)
 			{
-				RequestId = 2,
-				Url = $"https://mybins.blackburn.gov.uk/api/mybins/getbincollectiondays?uprn={address.Uid}&month={nextMonth.Month}&year={nextMonth.Year}",
-				Method = "GET",
-				Options = new ClientSideOptions
+				var dateText = rawBinDay.Groups["date"].Value.Trim();
+				var service = rawBinDay.Groups["service"].Value.Trim();
+
+				var matchedBins = ProcessingUtilities.GetMatchingBins(_binTypes, service);
+
+				var binDay = new BinDay
 				{
-					Metadata =
-					{
-						{ "currentMonth", clientSideResponse.Content },
-					},
-				},
-			};
+					Date = DateUtilities.ParseDateExact(dateText, "dd-MM-yyyy"),
+					Address = address,
+					Bins = matchedBins,
+				};
 
-			var getBinDaysResponse = new GetBinDaysResponse
-			{
-				NextClientSideRequest = clientSideRequest,
-			};
-
-			return getBinDaysResponse;
-		}
-		// Process bin days from both responses
-		else if (clientSideResponse.RequestId == 2)
-		{
-			List<BinDay> binDays =
-			[
-				.. ParseBinDays(clientSideResponse.Options.Metadata["currentMonth"], address),
-				.. ParseBinDays(clientSideResponse.Content, address),
-			];
+				binDays.Add(binDay);
+			}
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
@@ -178,51 +188,5 @@ internal sealed class BlackburnWithDarwenBoroughCouncil : GovUkCollectorBase, IC
 
 		// Throw exception for invalid request
 		throw new InvalidOperationException("Invalid client-side request.");
-	}
-
-	/// <summary>
-	/// Parses the bin days from a month's collection days response.
-	/// </summary>
-	private List<BinDay> ParseBinDays(string content, Address address)
-	{
-		using var jsonDoc = JsonDocument.Parse(content);
-		var rawDays = jsonDoc.RootElement.GetProperty("BinCollectionDays");
-
-		// Iterate through each day of the month, and create a new bin day object for each collection
-		var binDays = new List<BinDay>();
-		foreach (var rawDay in rawDays.EnumerateArray())
-		{
-			// Skip days without collections
-			if (rawDay.ValueKind == JsonValueKind.Null)
-			{
-				continue;
-			}
-
-			// Iterate through each collection on the day, and create a new bin day object
-			foreach (var rawBinDay in rawDay.EnumerateArray())
-			{
-				var service = rawBinDay.GetProperty("BinType").GetString()!;
-
-				var matchedBinTypes = ProcessingUtilities.GetMatchingBins(_binTypes, service);
-
-				// Each collection has its own date, and the bin's next scheduled date (which may be in a later month)
-				foreach (var dateProperty in new[] { "CollectionDate", "NextScheduledCollectionDate" })
-				{
-					// Parse the date (e.g. "2026-10-14")
-					var date = DateUtilities.ParseDateExact(rawBinDay.GetProperty(dateProperty).GetString()!, "yyyy-MM-dd");
-
-					var binDay = new BinDay
-					{
-						Date = date,
-						Address = address,
-						Bins = matchedBinTypes,
-					};
-
-					binDays.Add(binDay);
-				}
-			}
-		}
-
-		return binDays;
 	}
 }
