@@ -59,6 +59,11 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	private const string _binCollectionUrl = "https://www.argyll-bute.gov.uk/rubbish-and-recycling/household-waste/bin-collection";
 
 	/// <summary>
+	/// The council's page of festive bin arrangements.
+	/// </summary>
+	private const string _festiveArrangementsUrl = "https://www.argyll-bute.gov.uk/rubbish-and-recycling/festive-bin-arrangements";
+
+	/// <summary>
 	/// The Drupal form identifier.
 	/// </summary>
 	private const string _formId = "abc_bins_dates_lookup_form";
@@ -80,6 +85,19 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	/// </summary>
 	[GeneratedRegex(@"<tr class=""[^""]+"">\s*<td>(?<service>[^<]+)</td>\s*<td>(?<collectionDate>[^<]+)</td>")]
 	private static partial Regex BinDayRegex();
+
+	/// <summary>
+	/// Regex for the introduction to the festive bin arrangements: the heading, its summary, and the body text before
+	/// the arrangements for each area.
+	/// </summary>
+	[GeneratedRegex(@"<h1[^>]*>(?<heading>[^<]+)</h1>\s*<p class=""lgd-page-title-block__subheader"">(?<summary>[^<]+)</p>.*?<div class=""field field--name-body[^>]*>(?<body>.*?)</div>", RegexOptions.Singleline)]
+	private static partial Regex FestiveNoticeRegex();
+
+	/// <summary>
+	/// Regex for the last date the festive bin arrangements cover, e.g. "up to 4th January 2027".
+	/// </summary>
+	[GeneratedRegex(@"up to (?<day>\d{1,2})(?:st|nd|rd|th)? (?<monthYear>(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4})")]
+	private static partial Regex FestiveUntilRegex();
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
@@ -171,13 +189,13 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting the form
+		// Prepare client-side request for getting the festive collection changes
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = _binCollectionUrl,
+				Url = _festiveArrangementsUrl,
 				Method = "GET",
 			};
 
@@ -188,28 +206,25 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 
 			return getBinDaysResponse;
 		}
+		// Prepare client-side request for getting the form
 		else if (clientSideResponse.RequestId == 1)
 		{
-			// Prepare client-side request for posting the postcode
-			var formBuildId = FormBuildIdRegex().Match(clientSideResponse.Content).Groups["formBuildId"].Value;
-			var postcode = address.Postcode!;
+			// The changes are published by area, which the lookup doesn't give, so they are shown as a notice rather
+			// than applied. The page is optional, so a failed request just means no notice.
+			var notice = clientSideResponse.IsSuccessStatusCode ? ParseFestiveNotice(clientSideResponse.Content) : null;
 
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 2,
 				Url = _binCollectionUrl,
-				Method = "POST",
-				Headers = new()
+				Method = "GET",
+				Options = new ClientSideOptions
 				{
-					{ "user-agent", Constants.UserAgent },
-					{ "content-type", Constants.FormUrlEncoded },
+					Metadata =
+					{
+						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
+					},
 				},
-				Body = ProcessingUtilities.ConvertDictionaryToFormData(new()
-				{
-					{ "postcode", postcode },
-					{ "form_build_id", formBuildId },
-					{ "form_id", _formId },
-				}),
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -221,10 +236,9 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 		}
 		else if (clientSideResponse.RequestId == 2)
 		{
-			// Prepare client-side request for posting the selected address
+			// Prepare client-side request for posting the postcode
 			var formBuildId = FormBuildIdRegex().Match(clientSideResponse.Content).Groups["formBuildId"].Value;
 			var postcode = address.Postcode!;
-			var uid = address.Uid!;
 
 			var clientSideRequest = new ClientSideRequest
 			{
@@ -239,10 +253,13 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 				Body = ProcessingUtilities.ConvertDictionaryToFormData(new()
 				{
 					{ "postcode", postcode },
-					{ "address", uid },
 					{ "form_build_id", formBuildId },
 					{ "form_id", _formId },
 				}),
+				Options = new ClientSideOptions
+				{
+					Metadata = clientSideResponse.Options.Metadata,
+				},
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -253,6 +270,43 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 			return getBinDaysResponse;
 		}
 		else if (clientSideResponse.RequestId == 3)
+		{
+			// Prepare client-side request for posting the selected address
+			var formBuildId = FormBuildIdRegex().Match(clientSideResponse.Content).Groups["formBuildId"].Value;
+			var postcode = address.Postcode!;
+			var uid = address.Uid!;
+
+			var clientSideRequest = new ClientSideRequest
+			{
+				RequestId = 4,
+				Url = _binCollectionUrl,
+				Method = "POST",
+				Headers = new()
+				{
+					{ "user-agent", Constants.UserAgent },
+					{ "content-type", Constants.FormUrlEncoded },
+				},
+				Body = ProcessingUtilities.ConvertDictionaryToFormData(new()
+				{
+					{ "postcode", postcode },
+					{ "address", uid },
+					{ "form_build_id", formBuildId },
+					{ "form_id", _formId },
+				}),
+				Options = new ClientSideOptions
+				{
+					Metadata = clientSideResponse.Options.Metadata,
+				},
+			};
+
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = clientSideRequest,
+			};
+
+			return getBinDaysResponse;
+		}
+		else if (clientSideResponse.RequestId == 4)
 		{
 			// Process bin days from response
 			var rawBinDays = BinDayRegex().Matches(clientSideResponse.Content)!;
@@ -276,14 +330,40 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 				binDays.Add(binDay);
 			}
 
+			var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				Notices = notice != null ? [notice] : null,
 			};
 
 			return getBinDaysResponse;
 		}
 
 		throw new InvalidOperationException("Invalid client-side request.");
+	}
+
+	/// <summary>
+	/// Parses the introduction to the festive bin arrangements as a notice, if the page has one.
+	/// </summary>
+	/// <param name="content">The festive bin arrangements page.</param>
+	/// <returns>The notice, or null if the page has no introduction or it doesn't say the last date it covers.</returns>
+	private static Notice? ParseFestiveNotice(string content)
+	{
+		var match = FestiveNoticeRegex().Match(content);
+		var untilMatch = FestiveUntilRegex().Match(match.Groups["body"].Value);
+
+		// The last date the arrangements cover says which Christmas they are for, so without it there is no notice
+		if (!match.Success || !untilMatch.Success)
+		{
+			return null;
+		}
+
+		var until = DateUtilities.ParseDateExact($"{untilMatch.Groups["day"].Value} {untilMatch.Groups["monthYear"].Value}", "d MMMM yyyy");
+
+		var html = $"<p>{match.Groups["heading"].Value}</p><p>{match.Groups["summary"].Value}</p>{match.Groups["body"].Value}";
+
+		return NoticeUtilities.CreateNotice(html, new(_festiveArrangementsUrl), until);
 	}
 }
