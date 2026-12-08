@@ -74,6 +74,12 @@ internal sealed partial class RoyalBoroughOfWindsorAndMaidenhead : GovUkCollecto
 	private static partial Regex RevisedCollectionDayRegex();
 
 	/// <summary>
+	/// Regex for the heading of the Christmas changes table, and the notes between the heading and the table.
+	/// </summary>
+	[GeneratedRegex(@"<h3>(?<heading>Christmas[^<]*)</h3>(?<notes>.*?)<table", RegexOptions.Singleline)]
+	private static partial Regex ChristmasNoticeRegex();
+
+	/// <summary>
 	/// Regex for removing ordinal suffixes from dates.
 	/// </summary>
 	[GeneratedRegex(@"(?<=\d)(st|nd|rd|th)", RegexOptions.IgnoreCase)]
@@ -166,6 +172,8 @@ internal sealed partial class RoyalBoroughOfWindsorAndMaidenhead : GovUkCollecto
 				revisedCollectionDays.Add($"{rawRevisedCollectionDay.Groups["normal"].Value}>{rawRevisedCollectionDay.Groups["revised"].Value}");
 			}
 
+			var notice = ParseChristmasNotice(clientSideResponse.Content, rawRevisedCollectionDays);
+
 			var requestUrl = $"https://forms.rbwm.gov.uk/bincollections?uprn={address.Uid!}";
 			var clientSideRequest = new ClientSideRequest
 			{
@@ -177,6 +185,7 @@ internal sealed partial class RoyalBoroughOfWindsorAndMaidenhead : GovUkCollecto
 					Metadata =
 					{
 						{ "revisedCollectionDays", string.Join(';', revisedCollectionDays) },
+						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
 					},
 				},
 			};
@@ -236,9 +245,12 @@ internal sealed partial class RoyalBoroughOfWindsorAndMaidenhead : GovUkCollecto
 					: binDay)];
 			}
 
+			var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays.Select(binDay => binDay.BinDay)),
+				Notices = notice != null ? [notice] : null,
 			};
 
 			return getBinDaysResponse;
@@ -246,5 +258,30 @@ internal sealed partial class RoyalBoroughOfWindsorAndMaidenhead : GovUkCollecto
 
 		// Throw exception for invalid request
 		throw new InvalidOperationException("Invalid client-side request.");
+	}
+
+	/// <summary>
+	/// Parses the heading and notes of the Christmas changes table as a notice, if the page has them.
+	/// </summary>
+	/// <param name="content">The find your bin collection day page.</param>
+	/// <param name="rawRevisedCollectionDays">The rows of the table.</param>
+	/// <returns>The notice, or null if the page has no Christmas changes or they don't say which Christmas they are for.</returns>
+	private static Notice? ParseChristmasNotice(string content, MatchCollection rawRevisedCollectionDays)
+	{
+		var match = ChristmasNoticeRegex().Match(content);
+
+		// The table's dates say which Christmas the notes are for, so without it there is no notice
+		if (!match.Success || rawRevisedCollectionDays.Count == 0)
+		{
+			return null;
+		}
+
+		// The notice applies from the first collection the table moves, until the last revised collection
+		var from = rawRevisedCollectionDays.Min(rawRevisedCollectionDay => DateUtilities.ParseDateExact(rawRevisedCollectionDay.Groups["normal"].Value, "d MMMM yyyy"));
+		var until = rawRevisedCollectionDays.Max(rawRevisedCollectionDay => DateUtilities.ParseDateExact(rawRevisedCollectionDay.Groups["revised"].Value, "d MMMM yyyy"));
+
+		var html = $"<p>{match.Groups["heading"].Value}</p>{match.Groups["notes"].Value}";
+
+		return NoticeUtilities.CreateNotice(html, new("https://www.rbwm.gov.uk/environment-and-waste/recycling-and-rubbish/find-your-bin-collection-day"), until, from);
 	}
 }
