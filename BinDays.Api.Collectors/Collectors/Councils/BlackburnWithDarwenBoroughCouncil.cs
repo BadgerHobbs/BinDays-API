@@ -30,7 +30,7 @@ internal sealed partial class BlackburnWithDarwenBoroughCouncil : GovUkCollector
 		{
 			Name = "General Waste",
 			Colour = new("Burgundy", "#B8253F"),
-			Keys = [ "refuse" ],
+			Keys = [ "general waste", "refuse" ],
 		},
 		new()
 		{
@@ -170,7 +170,7 @@ internal sealed partial class BlackburnWithDarwenBoroughCouncil : GovUkCollector
 
 				var binDay = new BinDay
 				{
-					Date = DateUtilities.ParseDateExact(dateText, "dd-MM-yyyy"),
+					Date = DateUtilities.ParseDateExact(dateText, "yyyy-MM-dd"),
 					Address = address,
 					Bins = matchedBins,
 				};
