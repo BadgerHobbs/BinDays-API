@@ -22,7 +22,23 @@ public class NoticeUtilitiesTests
 		var text = NoticeUtilities.ConvertHtmlToText(html);
 
 		Assert.Equal(
-			"Christmas 2026\nCollections move one day later from 25 December.\nPlease put bins out by 7am.\nFriday 25th December 2026 – Saturday 26th December 2026",
+			"Christmas 2026\n\nCollections move one day later from 25 December.\nPlease put bins out by 7am.\n\nFriday 25th December 2026 – Saturday 26th December 2026",
+			text);
+	}
+
+	[Fact]
+	public void ConvertHtmlToText_KeepsTableRowsOnSingleLines()
+	{
+		const string html = """
+			<p>Revised collection days:</p>
+			<table><tr><td>Friday 25 December</td><td>Saturday 26 December</td></tr>
+			<tr><td>Friday 1 January</td><td>Saturday 2 January</td></tr></table>
+			""";
+
+		var text = NoticeUtilities.ConvertHtmlToText(html);
+
+		Assert.Equal(
+			"Revised collection days:\n\nFriday 25 December Saturday 26 December\nFriday 1 January Saturday 2 January",
 			text);
 	}
 

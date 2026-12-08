@@ -32,10 +32,27 @@ public static partial class NoticeUtilities
 	private static partial Regex NonTextElementRegex();
 
 	/// <summary>
-	/// Regex for tags that start or end a line of text.
+	/// Regex for tags that start or end a block of text, such as a paragraph or heading, which is set apart by a blank line.
 	/// </summary>
-	[GeneratedRegex(@"<br\s*/?>|</?(p|div|li|h[1-6]|tr|ul|ol|table|section|article)\b[^>]*>", RegexOptions.IgnoreCase)]
+	[GeneratedRegex(@"</?(p|div|h[1-6]|ul|ol|table|section|article)\b[^>]*>", RegexOptions.IgnoreCase)]
+	private static partial Regex BlockTagRegex();
+
+	/// <summary>
+	/// Regex for tags that start a new line within a block, such as a line break, list item or table row.
+	/// </summary>
+	[GeneratedRegex(@"<br\s*/?>|</?(li|tr)\b[^>]*>", RegexOptions.IgnoreCase)]
 	private static partial Regex LineBreakTagRegex();
+
+	/// <summary>
+	/// Marks where a block of text ends while the HTML is removed, so it can become a blank line.
+	/// </summary>
+	private const string _blockBreak = "\u0001";
+
+	/// <summary>
+	/// Regex for block breaks and the whitespace around them, so several in a row make one blank line.
+	/// </summary>
+	[GeneratedRegex(@"\s*\u0001[\s\u0001]*")]
+	private static partial Regex BlockBreakRegex();
 
 	/// <summary>
 	/// Regex for the end of a table cell, which separates it from the next cell.
@@ -94,13 +111,15 @@ public static partial class NoticeUtilities
 	}
 
 	/// <summary>
-	/// Converts HTML to plain text, keeping a line break where a paragraph, heading or list item ends.
+	/// Converts HTML to plain text, with a blank line between paragraphs and headings so they are easy to tell apart, and
+	/// a line break between list items, table rows and lines split by a line break.
 	/// </summary>
 	/// <param name="html">The HTML to convert.</param>
-	/// <returns>The plain text, with blank lines removed.</returns>
+	/// <returns>The plain text, with no more than one blank line in a row.</returns>
 	public static string ConvertHtmlToText(string html)
 	{
 		var text = NonTextElementRegex().Replace(html, string.Empty);
+		text = BlockTagRegex().Replace(text, _blockBreak);
 		text = LineBreakTagRegex().Replace(text, "\n");
 		text = CellEndTagRegex().Replace(text, " ");
 		text = TagRegex().Replace(text, string.Empty);
@@ -111,7 +130,7 @@ public static partial class NoticeUtilities
 			.Select(line => HorizontalWhitespaceRegex().Replace(line, " ").Trim())
 			.Where(line => line.Length > 0);
 
-		return string.Join('\n', lines);
+		return BlockBreakRegex().Replace(string.Join('\n', lines), "\n\n").Trim();
 	}
 
 	/// <summary>
