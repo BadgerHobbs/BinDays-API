@@ -19,15 +19,16 @@ public class SomersetCouncilTests
 	}
 
 	[Theory]
-	[InlineData("TA1 3AL")]
-	[InlineData("TA1 3AL", "100040918293", 1)]
-	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
+	[InlineData("TA1 3AL", 14)]
+	[InlineData("TA1 3AL", 0, "100040918307", 1)]
+	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
 			_client,
 			postcode,
 			_govUkId,
 			_outputHelper,
+			addressIndex,
 			pinnedUid: pinnedUid,
 			pinnedVersion: pinnedVersion
 		);
