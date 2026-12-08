@@ -68,7 +68,7 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 	/// Regex for each holiday on the bank holiday changes page that has a table of changed collections, e.g.
 	/// "Christmas week 2026".
 	/// </summary>
-	[GeneratedRegex(@"<h3>(?<heading>[^<]+)</h3>\s*<table>(?<table>.*?)</table>", RegexOptions.Singleline)]
+	[GeneratedRegex(@"<h3>[^<]+</h3>\s*<table>(?<table>.*?)</table>", RegexOptions.Singleline)]
 	private static partial Regex HolidayChangesRegex();
 
 	/// <summary>
@@ -277,14 +277,10 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 	/// <summary>
 	/// A collection the council moves for a bank holiday.
 	/// </summary>
-	/// <param name="Holiday">The holiday's heading, e.g. "Christmas week 2026".</param>
-	/// <param name="UsualText">The usual day as the council writes it.</param>
-	/// <param name="BinTypeText">The bin type as the council writes it, or null if the change moves every bin.</param>
-	/// <param name="ChangedText">The changed day as the council writes it.</param>
 	/// <param name="Usual">The usual collection date.</param>
 	/// <param name="BinNames">The names of the bins the change moves, or none if it moves every bin.</param>
 	/// <param name="Changed">The changed collection date.</param>
-	private sealed record ChangedCollectionDay(string Holiday, string UsualText, string? BinTypeText, string ChangedText, DateOnly Usual, IReadOnlyCollection<string> BinNames, DateOnly Changed);
+	private sealed record ChangedCollectionDay(DateOnly Usual, IReadOnlyCollection<string> BinNames, DateOnly Changed);
 
 	/// <summary>
 	/// Parses the changed collection days from the bank holiday changes page.
@@ -301,8 +297,6 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 
 		foreach (Match holidayChanges in HolidayChangesRegex().Matches(content))
 		{
-			var holiday = holidayChanges.Groups["heading"].Value.Replace("&nbsp;", " ").Trim();
-
 			foreach (Match changedCollectionDay in ChangedCollectionDayRegex().Matches(holidayChanges.Groups["table"].Value))
 			{
 				var usualText = changedCollectionDay.Groups["usual"].Value;
@@ -316,13 +310,11 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 					? DateUtilities.ParseDateExact(changedText, "dddd d MMMM yyyy")
 					: DateUtilities.ParseDateInferringYear(changedText, "dddd d MMMM");
 
-				string? binTypeText = null;
 				IReadOnlyCollection<string> binNames = [];
 
 				if (changedCollectionDay.Groups["binType"].Success)
 				{
-					binTypeText = changedCollectionDay.Groups["binType"].Value.Trim();
-					binNames = [.. ProcessingUtilities.GetMatchingBins(_binTypes, binTypeText).Select(bin => bin.Name)];
+					binNames = [.. ProcessingUtilities.GetMatchingBins(_binTypes, changedCollectionDay.Groups["binType"].Value.Trim()).Select(bin => bin.Name)];
 
 					if (binNames.Count == 0)
 					{
@@ -330,7 +322,7 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 					}
 				}
 
-				changedCollectionDays.Add(new(holiday, usualText, binTypeText, changedText, usual, binNames, changed));
+				changedCollectionDays.Add(new(usual, binNames, changed));
 			}
 		}
 
@@ -338,8 +330,12 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 	}
 
 	/// <summary>
-	/// Creates the notice listing the council's changed collection days.
+	/// Creates the notice saying the dates shown include the council's changed collection days.
 	/// </summary>
+	/// <remarks>
+	/// The changes are already applied to the dates shown, so they aren't listed, as a listed change from a usual day
+	/// would read as a further change to a date that has already moved.
+	/// </remarks>
 	/// <param name="changedCollectionDays">The changed collection days.</param>
 	/// <returns>The notice, or null if there are no changes.</returns>
 	private static Notice? CreateNotice(List<ChangedCollectionDay> changedCollectionDays)
@@ -349,20 +345,10 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 			return null;
 		}
 
-		var lines = new List<string> { "Bank holiday bin collections" };
-		foreach (var changedCollectionDay in changedCollectionDays)
-		{
-			var collections = changedCollectionDay.BinTypeText ?? "Collections";
-			lines.Add($"{changedCollectionDay.Holiday}: {collections} due on {changedCollectionDay.UsualText} will be collected on {changedCollectionDay.ChangedText}.");
-		}
-
-		lines.Add("If your collection day is not listed, put your bin out on your usual day.");
-
 		return NoticeUtilities.CreateNotice(
-			string.Join("<br>", lines),
+			"<p>Some collection days change over the bank holidays.</p><p>The dates shown already include these changes.</p>",
 			new(_bankHolidayChangesUrl),
-			changedCollectionDays.Max(changedCollectionDay => changedCollectionDay.Changed),
-			changedCollectionDays.Min(changedCollectionDay => changedCollectionDay.Usual)
+			changedCollectionDays.Max(changedCollectionDay => changedCollectionDay.Changed)
 		);
 	}
 }
