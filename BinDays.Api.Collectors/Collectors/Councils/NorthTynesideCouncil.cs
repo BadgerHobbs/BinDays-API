@@ -5,7 +5,6 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -31,7 +30,7 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 		{
 			Name = "Household Waste",
 			Colour = BinColour.Green,
-			Keys = [ "Household" ],
+			Keys = [ "Household", "General" ],
 		},
 		new()
 		{
@@ -69,14 +68,15 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 	/// Regex for each holiday on the bank holiday changes page that has a table of changed collections, e.g.
 	/// "Christmas week 2026".
 	/// </summary>
-	[GeneratedRegex(@"<h3>(?<heading>[^<]*?(?<year>20\d{2})[^<]*)</h3>\s*<table>(?<table>.*?)</table>", RegexOptions.Singleline)]
+	[GeneratedRegex(@"<h3>(?<heading>[^<]+)</h3>\s*<table>(?<table>.*?)</table>", RegexOptions.Singleline)]
 	private static partial Regex HolidayChangesRegex();
 
 	/// <summary>
-	/// Regex for the usual and changed collection days of each row in a holiday's table. The usual day is struck
-	/// through, and a day may leave out its year.
+	/// Regex for the usual day, bin type and changed day of each row in a holiday's table, e.g. "Friday 25 December",
+	/// "General Waste (green bin)" and "Sunday 27 December". The usual day is struck through, a day may leave out its
+	/// year, and a table without a bin type column moves every bin due that day.
 	/// </summary>
-	[GeneratedRegex(@"<tr>\s*<td>(?:<s>)?(?<usual>\w+ \d{1,2} \w+(?: \d{4})?)(?:</s>)?</td>\s*<td>(?<changed>\w+ \d{1,2} \w+(?: \d{4})?)</td>")]
+	[GeneratedRegex(@"<tr>\s*<td>(?:<s>)?(?<usual>(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December)(?<usualYear> \d{4})?)(?:</s>)?</td>\s*(?:<td>(?<binType>[^<]+)</td>\s*)?<td>(?<changed>(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December)(?<changedYear> \d{4})?)</td>")]
 	private static partial Regex ChangedCollectionDayRegex();
 
 	/// <summary>
@@ -183,7 +183,7 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 				{
 					Metadata =
 					{
-						{ "changedCollectionDays", string.Join(';', changedCollectionDays.Select(day => $"{day.Usual:yyyy-MM-dd}>{day.Changed:yyyy-MM-dd}")) },
+						{ "changedCollectionDays", string.Join(';', changedCollectionDays.Select(day => $"{day.Usual:yyyy-MM-dd}>{string.Join(',', day.BinNames)}>{day.Changed:yyyy-MM-dd}")) },
 						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(CreateNotice(changedCollectionDays)) },
 					},
 				},
@@ -222,26 +222,42 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 				binDays.Add((service, binDay));
 			}
 
-			// Bank holiday changes are only published on the council's website, so each collection on a usual day is
-			// moved to its changed day. Each service is normally collected on the same weekday, so a service listed on
-			// more than one weekday means the lookup already has the changed days, and they are left as listed.
+			// Bank holiday changes are only published on the council's website, so each bin due on a usual day is moved
+			// to the changed day the council gives for its bin type. Each service is normally collected on the same
+			// weekday, so a service listed on more than one weekday means the lookup already has the changed days, and
+			// they are left as listed.
 			var isChangedInLookup = binDays
 				.GroupBy(binDay => binDay.Service)
 				.Any(service => service.Select(binDay => binDay.BinDay.Date.DayOfWeek).Distinct().Count() > 1);
 
 			if (!isChangedInLookup)
 			{
-				var changedCollectionDays = new Dictionary<DateOnly, DateOnly>();
+				var changedCollectionDays = new List<(DateOnly Usual, string[] BinNames, DateOnly Changed)>();
 				foreach (var changedCollectionDay in clientSideResponse.Options.Metadata["changedCollectionDays"].Split(';', StringSplitOptions.RemoveEmptyEntries))
 				{
-					var changedCollectionDayParts = changedCollectionDay.Split('>', 2);
-					var usual = DateUtilities.ParseDateExact(changedCollectionDayParts[0], "yyyy-MM-dd");
-					changedCollectionDays[usual] = DateUtilities.ParseDateExact(changedCollectionDayParts[1], "yyyy-MM-dd");
+					var changedCollectionDayParts = changedCollectionDay.Split('>', 3);
+					changedCollectionDays.Add((
+						DateUtilities.ParseDateExact(changedCollectionDayParts[0], "yyyy-MM-dd"),
+						changedCollectionDayParts[1].Split(',', StringSplitOptions.RemoveEmptyEntries),
+						DateUtilities.ParseDateExact(changedCollectionDayParts[2], "yyyy-MM-dd")
+					));
 				}
 
-				binDays = [.. binDays.Select(binDay => changedCollectionDays.TryGetValue(binDay.BinDay.Date, out var changed)
-					? (binDay.Service, new BinDay { Date = changed, Address = address, Bins = binDay.BinDay.Bins })
-					: binDay)];
+				// A change without bin names moves every bin due that day
+				binDays = [.. binDays.Select(binDay =>
+				{
+					var change = changedCollectionDays.FirstOrDefault(changedCollectionDay =>
+						changedCollectionDay.Usual == binDay.BinDay.Date
+						&& (changedCollectionDay.BinNames.Length == 0
+							|| binDay.BinDay.Bins.Any(bin => changedCollectionDay.BinNames.Contains(bin.Name))));
+
+					if (change == default)
+					{
+						return binDay;
+					}
+
+					return (binDay.Service, new BinDay { Date = change.Changed, Address = address, Bins = binDay.BinDay.Bins });
+				})];
 			}
 
 			var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
@@ -263,71 +279,62 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 	/// </summary>
 	/// <param name="Holiday">The holiday's heading, e.g. "Christmas week 2026".</param>
 	/// <param name="UsualText">The usual day as the council writes it.</param>
+	/// <param name="BinTypeText">The bin type as the council writes it, or null if the change moves every bin.</param>
 	/// <param name="ChangedText">The changed day as the council writes it.</param>
 	/// <param name="Usual">The usual collection date.</param>
+	/// <param name="BinNames">The names of the bins the change moves, or none if it moves every bin.</param>
 	/// <param name="Changed">The changed collection date.</param>
-	private sealed record ChangedCollectionDay(string Holiday, string UsualText, string ChangedText, DateOnly Usual, DateOnly Changed);
+	private sealed record ChangedCollectionDay(string Holiday, string UsualText, string? BinTypeText, string ChangedText, DateOnly Usual, IReadOnlyCollection<string> BinNames, DateOnly Changed);
 
 	/// <summary>
 	/// Parses the changed collection days from the bank holiday changes page.
 	/// </summary>
 	/// <remarks>
-	/// A day without a year takes the year from its holiday's heading, or the year either side, whichever falls on the
-	/// weekday the council gives. A row whose days don't match a weekday is skipped rather than guessed.
+	/// A day without a year takes the year nearest today that puts it on the weekday the council gives. A row for a bin
+	/// type that matches none of the bins is skipped, rather than guessing which bins it means.
 	/// </remarks>
 	/// <param name="content">The bank holiday changes page.</param>
-	/// <returns>Each changed collection with its holiday, usual day and changed day.</returns>
-	private static List<ChangedCollectionDay> ParseChangedCollectionDays(string content)
+	/// <returns>Each changed collection with its holiday, usual day, bins and changed day.</returns>
+	private List<ChangedCollectionDay> ParseChangedCollectionDays(string content)
 	{
 		var changedCollectionDays = new List<ChangedCollectionDay>();
 
 		foreach (Match holidayChanges in HolidayChangesRegex().Matches(content))
 		{
 			var holiday = holidayChanges.Groups["heading"].Value.Replace("&nbsp;", " ").Trim();
-			var headingYear = int.Parse(holidayChanges.Groups["year"].Value, CultureInfo.InvariantCulture);
 
 			foreach (Match changedCollectionDay in ChangedCollectionDayRegex().Matches(holidayChanges.Groups["table"].Value))
 			{
 				var usualText = changedCollectionDay.Groups["usual"].Value;
 				var changedText = changedCollectionDay.Groups["changed"].Value;
 
-				var usual = ParseTableDay(usualText, headingYear);
-				var changed = ParseTableDay(changedText, headingYear);
+				var usual = changedCollectionDay.Groups["usualYear"].Success
+					? DateUtilities.ParseDateExact(usualText, "dddd d MMMM yyyy")
+					: DateUtilities.ParseDateInferringYear(usualText, "dddd d MMMM");
 
-				if (usual == null || changed == null)
+				var changed = changedCollectionDay.Groups["changedYear"].Success
+					? DateUtilities.ParseDateExact(changedText, "dddd d MMMM yyyy")
+					: DateUtilities.ParseDateInferringYear(changedText, "dddd d MMMM");
+
+				string? binTypeText = null;
+				IReadOnlyCollection<string> binNames = [];
+
+				if (changedCollectionDay.Groups["binType"].Success)
 				{
-					continue;
+					binTypeText = changedCollectionDay.Groups["binType"].Value.Trim();
+					binNames = [.. ProcessingUtilities.GetMatchingBins(_binTypes, binTypeText).Select(bin => bin.Name)];
+
+					if (binNames.Count == 0)
+					{
+						continue;
+					}
 				}
 
-				changedCollectionDays.Add(new(holiday, usualText, changedText, usual.Value, changed.Value));
+				changedCollectionDays.Add(new(holiday, usualText, binTypeText, changedText, usual, binNames, changed));
 			}
 		}
 
 		return changedCollectionDays;
-	}
-
-	/// <summary>
-	/// Parses a day from a holiday's table, such as "Friday 25 December" or "Friday 1 January 2027".
-	/// </summary>
-	/// <param name="day">The day, with its weekday and an optional year.</param>
-	/// <param name="headingYear">The year in the holiday's heading.</param>
-	/// <returns>The date, or null if no nearby year puts the day on the weekday given.</returns>
-	private static DateOnly? ParseTableDay(string day, int headingYear)
-	{
-		if (DateOnly.TryParseExact(day, "dddd d MMMM yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var datedDay))
-		{
-			return datedDay;
-		}
-
-		foreach (var year in new[] { headingYear, headingYear - 1, headingYear + 1 })
-		{
-			if (DateOnly.TryParseExact($"{day} {year}", "dddd d MMMM yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-			{
-				return date;
-			}
-		}
-
-		return null;
 	}
 
 	/// <summary>
@@ -345,7 +352,8 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 		var lines = new List<string> { "Bank holiday bin collections" };
 		foreach (var changedCollectionDay in changedCollectionDays)
 		{
-			lines.Add($"{changedCollectionDay.Holiday}: collections due on {changedCollectionDay.UsualText} will be on {changedCollectionDay.ChangedText}.");
+			var collections = changedCollectionDay.BinTypeText ?? "Collections";
+			lines.Add($"{changedCollectionDay.Holiday}: {collections} due on {changedCollectionDay.UsualText} will be collected on {changedCollectionDay.ChangedText}.");
 		}
 
 		lines.Add("If your collection day is not listed, put your bin out on your usual day.");
