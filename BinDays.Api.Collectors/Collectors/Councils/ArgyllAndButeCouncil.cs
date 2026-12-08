@@ -93,6 +93,12 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	[GeneratedRegex(@"<h1[^>]*>(?<heading>[^<]+)</h1>\s*<p class=""lgd-page-title-block__subheader"">(?<summary>[^<]+)</p>.*?<div class=""field field--name-body[^>]*>(?<body>.*?)</div>", RegexOptions.Singleline)]
 	private static partial Regex FestiveNoticeRegex();
 
+	/// <summary>
+	/// Regex for the last date the festive bin arrangements cover, e.g. "up to 4th January 2027".
+	/// </summary>
+	[GeneratedRegex(@"up to (?<day>\d{1,2})(?:st|nd|rd|th)? (?<monthYear>(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4})")]
+	private static partial Regex FestiveUntilRegex();
+
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -342,24 +348,22 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	/// Parses the introduction to the festive bin arrangements as a notice, if the page has one.
 	/// </summary>
 	/// <param name="content">The festive bin arrangements page.</param>
-	/// <returns>The notice, or null if the page has no introduction or it doesn't say which Christmas it is for.</returns>
+	/// <returns>The notice, or null if the page has no introduction or it doesn't say the last date it covers.</returns>
 	private static Notice? ParseFestiveNotice(string content)
 	{
 		var match = FestiveNoticeRegex().Match(content);
+		var untilMatch = FestiveUntilRegex().Match(match.Groups["body"].Value);
 
-		if (!match.Success)
+		// The last date the arrangements cover says which Christmas they are for, so without it there is no notice
+		if (!match.Success || !untilMatch.Success)
 		{
 			return null;
 		}
+
+		var until = DateUtilities.ParseDateExact($"{untilMatch.Groups["day"].Value} {untilMatch.Groups["monthYear"].Value}", "d MMMM yyyy");
 
 		var html = $"<p>{match.Groups["heading"].Value}</p><p>{match.Groups["summary"].Value}</p>{match.Groups["body"].Value}";
-		var until = NoticeUtilities.GetChristmasNoticeUntil(NoticeUtilities.ConvertHtmlToText(html));
 
-		if (until == null)
-		{
-			return null;
-		}
-
-		return NoticeUtilities.CreateNotice(html, new(_festiveArrangementsUrl), until.Value);
+		return NoticeUtilities.CreateNotice(html, new(_festiveArrangementsUrl), until);
 	}
 }
