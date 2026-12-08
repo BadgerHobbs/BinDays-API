@@ -19,15 +19,16 @@ public class NorthLanarkshireCouncilTests
 	}
 
 	[Theory]
-	[InlineData("ML1 2QE")]
-	[InlineData("ML1 2QE", "41, ADELE STREET, MOTHERWELL, ML1 2QE", 1)]
-	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
+	[InlineData("ML1 2QE", 1)]
+	[InlineData("ML1 2QE", 0, "43, ADELE STREET, MOTHERWELL, ML1 2QE", 1)]
+	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
 			_client,
 			postcode,
 			_govUkId,
 			_outputHelper,
+			addressIndex,
 			pinnedUid: pinnedUid,
 			pinnedVersion: pinnedVersion
 		);
