@@ -36,14 +36,14 @@ internal sealed class WestDevonBoroughCouncil : FccCollectorBase, ICollector
 		},
 		new()
 		{
-			Name = "Paper, Glass, & Cartons Recycling",
+			Name = "Glass, Batteries, & Printer Cartridges Recycling",
 			Colour = BinColour.Green,
 			Keys = [ "Recycling and Food" ],
 			Type = BinType.Box,
 		},
 		new()
 		{
-			Name = "Cardboard, Batteries, Ink, & Clothes Recycling",
+			Name = "Paper, Cardboard, & Cartons Recycling",
 			Colour = BinColour.Green,
 			Keys = [ "Recycling and Food" ],
 			Type = BinType.Box,
