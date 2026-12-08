@@ -90,6 +90,18 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 	[GeneratedRegex(@"<td class=""waste-collection__day--day govuk-table__cell""><time datetime=""(?<date>[^""]+)"">[^<]+</time></td>\s*<td class=""waste-collection__day--type govuk-table__cell"">(?<service>[^<]+)\s*</td>")]
 	private static partial Regex BinDayRegex();
 
+	/// <summary>
+	/// Regex for the normal and revised collection days of each row in the Christmas collection changes table.
+	/// </summary>
+	[GeneratedRegex(@"<td class=""govuk-table__cell"">\w+ (?<normal>\d{1,2} \w+ \d{4})</td>\s*<td class=""govuk-table__cell"">\w+ (?<revised>\d{1,2} \w+ \d{4})</td>")]
+	private static partial Regex RevisedCollectionDayRegex();
+
+	/// <summary>
+	/// Regex for the heading of the Christmas collection changes table, and the notes that follow the table.
+	/// </summary>
+	[GeneratedRegex(@"id=""christmas-collection-changes-0""[^>]*>(?<heading>[^<]+)</h2>.*?</table>(?<notes>.*?)<hr", RegexOptions.Singleline)]
+	private static partial Regex ChristmasNoticeRegex();
+
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -200,6 +212,19 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 		{
 			var formBuildId = FormBuildIdRegex().Match(clientSideResponse.Content).Groups["formBuildId"].Value;
 
+			// The bin collections page also has the Christmas collection changes table, so read it here and carry it
+			// through to the bin days response
+			var rawRevisedCollectionDays = RevisedCollectionDayRegex().Matches(clientSideResponse.Content)!;
+
+			// Iterate through each changed collection day, and pair its normal date with its revised date
+			var revisedCollectionDays = new List<string>();
+			foreach (Match rawRevisedCollectionDay in rawRevisedCollectionDays)
+			{
+				revisedCollectionDays.Add($"{rawRevisedCollectionDay.Groups["normal"].Value}>{rawRevisedCollectionDay.Groups["revised"].Value}");
+			}
+
+			var notice = ParseChristmasNotice(clientSideResponse.Content, rawRevisedCollectionDays);
+
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 2,
@@ -217,6 +242,14 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 					{ "form_build_id", formBuildId },
 					{ "form_id", _formId },
 				}),
+				Options = new ClientSideOptions
+				{
+					Metadata =
+					{
+						{ "revisedCollectionDays", string.Join(';', revisedCollectionDays) },
+						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
+					},
+				},
 			};
 
 			return new GetBinDaysResponse { NextClientSideRequest = clientSideRequest };
@@ -243,27 +276,31 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 					{ "form_build_id", formBuildId },
 					{ "form_id", _formId },
 				}),
+				Options = new ClientSideOptions
+				{
+					Metadata = clientSideResponse.Options.Metadata,
+				},
 			};
 
 			return new GetBinDaysResponse { NextClientSideRequest = clientSideRequest };
 		}
 		else if (clientSideResponse.RequestId == 3)
 		{
-			return ParseBinDaysResponse(address, clientSideResponse.Content);
+			return ParseBinDaysResponse(address, clientSideResponse);
 		}
 
 		throw new InvalidOperationException("Invalid client-side request.");
 	}
 
 	/// <summary>
-	/// Parses bin days from a Drupal AJAX response and returns the result.
+	/// Parses bin days from a Drupal AJAX response, applies the Christmas collection changes, and returns the result.
 	/// </summary>
-	private GetBinDaysResponse ParseBinDaysResponse(Address address, string content)
+	private GetBinDaysResponse ParseBinDaysResponse(Address address, ClientSideResponse clientSideResponse)
 	{
-		var insertData = GetInsertData(content);
+		var insertData = GetInsertData(clientSideResponse.Content);
 		var rawBinDays = BinDayRegex().Matches(insertData)!;
 
-		var binDays = new List<BinDay>();
+		var binDays = new List<(string Service, BinDay BinDay)>();
 		foreach (Match rawBinDay in rawBinDays)
 		{
 			var service = rawBinDay.Groups["service"].Value.Trim();
@@ -283,13 +320,64 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 				Bins = [.. matchedBins],
 			};
 
-			binDays.Add(binDay);
+			binDays.Add((service, binDay));
 		}
+
+		// Christmas changes are only published as a table on the council's website, so each collection on a normal
+		// day is moved to its revised day. Each service is normally collected on the same weekday, so a service listed
+		// on more than one weekday means the lookup already has the revised days, and they are left as listed. This
+		// also stops a chained change (Friday to Monday, and Monday to Tuesday) moving a collection twice.
+		var isRevisedInLookup = binDays
+			.GroupBy(binDay => binDay.Service)
+			.Any(service => service.Select(binDay => binDay.BinDay.Date.DayOfWeek).Distinct().Count() > 1);
+
+		if (!isRevisedInLookup)
+		{
+			var revisedCollectionDays = new Dictionary<DateOnly, DateOnly>();
+			foreach (var revisedCollectionDay in clientSideResponse.Options.Metadata["revisedCollectionDays"].Split(';', StringSplitOptions.RemoveEmptyEntries))
+			{
+				var revisedCollectionDayParts = revisedCollectionDay.Split('>', 2);
+				var normal = DateUtilities.ParseDateExact(revisedCollectionDayParts[0], "d MMMM yyyy");
+				revisedCollectionDays[normal] = DateUtilities.ParseDateExact(revisedCollectionDayParts[1], "d MMMM yyyy");
+			}
+
+			binDays = [.. binDays.Select(binDay => revisedCollectionDays.TryGetValue(binDay.BinDay.Date, out var revised)
+				? (binDay.Service, new BinDay { Date = revised, Address = address, Bins = binDay.BinDay.Bins })
+				: binDay)];
+		}
+
+		var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
 
 		return new GetBinDaysResponse
 		{
-			BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+			BinDays = ProcessingUtilities.ProcessBinDays(binDays.Select(binDay => binDay.BinDay)),
+			Notices = notice != null ? [notice] : null,
 		};
+	}
+
+	/// <summary>
+	/// Parses the notes under the Christmas collection changes table as a notice, if the page has them.
+	/// </summary>
+	/// <param name="content">The bin collections page.</param>
+	/// <param name="rawRevisedCollectionDays">The changed rows of the table.</param>
+	/// <returns>The notice, or null if the page has no notes or no changed collections.</returns>
+	private static Notice? ParseChristmasNotice(string content, MatchCollection rawRevisedCollectionDays)
+	{
+		var match = ChristmasNoticeRegex().Match(content);
+
+		// The table's dates say which Christmas the notes are for, so without it there is no notice
+		if (!match.Success || rawRevisedCollectionDays.Count == 0)
+		{
+			return null;
+		}
+
+		// The notice applies from the first collection the table moves, until the last revised collection
+		var from = rawRevisedCollectionDays.Min(rawRevisedCollectionDay => DateUtilities.ParseDateExact(rawRevisedCollectionDay.Groups["normal"].Value, "d MMMM yyyy"));
+		var until = rawRevisedCollectionDays.Max(rawRevisedCollectionDay => DateUtilities.ParseDateExact(rawRevisedCollectionDay.Groups["revised"].Value, "d MMMM yyyy"));
+
+		var html = $"<p>{match.Groups["heading"].Value}</p>{match.Groups["notes"].Value}";
+
+		return NoticeUtilities.CreateNotice(html, new($"{_binCollectionUrl}#christmas-collection-changes"), until, from);
 	}
 
 	/// <summary>
