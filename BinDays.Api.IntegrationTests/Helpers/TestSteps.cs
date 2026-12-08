@@ -97,7 +97,7 @@ internal static class TestSteps
 
 			// Step 3: Get Bin Days. A pinned version is sent as-is rather than the collector's
 			// current Version, so a version bump since the Uid was pinned surfaces as a 410.
-			var binDays = await GetBinDaysAsync(
+			var binDaysResponse = await GetBinDaysAsync(
 				client,
 				expectedGovUkId,
 				postcode,
@@ -110,7 +110,8 @@ internal static class TestSteps
 				outputHelper,
 				collector,
 				addresses,
-				binDays
+				binDaysResponse.BinDays!,
+				binDaysResponse.Notices
 			);
 		}
 		catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Gone && pinnedVersion.HasValue)
@@ -208,7 +209,7 @@ internal static class TestSteps
 	/// <summary>
 	/// Executes Step 3: Get Bin Days via POST /{govUkId}/bin-days?postcode=...&amp;uid=...&amp;version=...
 	/// </summary>
-	private static async Task<IReadOnlyCollection<BinDay>> GetBinDaysAsync(
+	private static async Task<GetBinDaysResponse> GetBinDaysAsync(
 		IntegrationTestClient client,
 		string govUkId,
 		string postcode,
@@ -227,6 +228,6 @@ internal static class TestSteps
 			ensureSortedByDate: true
 		);
 
-		return response.BinDays!;
+		return response;
 	}
 }

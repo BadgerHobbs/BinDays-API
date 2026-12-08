@@ -139,6 +139,7 @@ public sealed class CollectorService
 			{
 				NextClientSideRequest = result.NextClientSideRequest,
 				BinDays = [.. result.BinDays.Where(binDay => binDay.Bins.Count > 0)],
+				Notices = result.Notices,
 			};
 		}
 

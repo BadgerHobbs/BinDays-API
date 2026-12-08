@@ -1,0 +1,116 @@
+namespace BinDays.Api.IntegrationTests.Utilities;
+
+using BinDays.Api.Collectors.Models;
+using BinDays.Api.Collectors.Utilities;
+using System;
+using Xunit;
+
+public class NoticeUtilitiesTests
+{
+	private static readonly Uri _url = new("https://www.example.gov.uk/christmas");
+
+	[Fact]
+	public void ConvertHtmlToText_KeepsLinesAndRemovesMarkup()
+	{
+		const string html = """
+			<div class="notice"><h2>Christmas&nbsp;2026</h2>
+			<script>var x = 1;</script>
+			<p>Collections move <strong>one day later</strong> from 25 December.<br>Please put bins out by 7am.</p>
+			<ul><li>Friday 25th December 2026 &ndash; Saturday 26th December 2026</li></ul></div>
+			""";
+
+		var text = NoticeUtilities.ConvertHtmlToText(html);
+
+		Assert.Equal(
+			"Christmas 2026\n\nCollections move one day later from 25 December.\nPlease put bins out by 7am.\n\nFriday 25th December 2026 – Saturday 26th December 2026",
+			text);
+	}
+
+	[Fact]
+	public void ConvertHtmlToText_KeepsTableRowsOnSingleLines()
+	{
+		const string html = """
+			<p>Revised collection days:</p>
+			<table><tr><td>Friday 25 December</td><td>Saturday 26 December</td></tr>
+			<tr><td>Friday 1 January</td><td>Saturday 2 January</td></tr></table>
+			""";
+
+		var text = NoticeUtilities.ConvertHtmlToText(html);
+
+		Assert.Equal(
+			"Revised collection days:\n\nFriday 25 December Saturday 26 December\nFriday 1 January Saturday 2 January",
+			text);
+	}
+
+	[Fact]
+	public void CreateNotice_ReturnsNullWhenNoTextRemains()
+	{
+		var notice = NoticeUtilities.CreateNotice("<div> <br/> </div>", _url, new DateOnly(2027, 1, 31));
+
+		Assert.Null(notice);
+	}
+
+	[Fact]
+	public void CreateNotice_ShortensLongTextAtASentence()
+	{
+		var sentence = "Collections over Christmas will be one day later than usual. ";
+		var html = string.Concat(Enumerable.Repeat(sentence, 40));
+
+		var notice = NoticeUtilities.CreateNotice(html, _url, new DateOnly(2027, 1, 31))!;
+
+		Assert.True(notice.Text.Length <= NoticeUtilities.MaxTextLength);
+		Assert.True(notice.Text.Length > NoticeUtilities.MaxTextLength / 2);
+		Assert.EndsWith("usual.", notice.Text);
+	}
+
+	[Fact]
+	public void GetFromMetadata_ReturnsTheNoticeCarriedFromAnEarlierStep()
+	{
+		var notice = NoticeUtilities.CreateNotice("Christmas 2026 changes", _url, new DateOnly(2027, 1, 31), new DateOnly(2026, 12, 25))!;
+
+		var clientSideResponse = new ClientSideResponse
+		{
+			RequestId = 2,
+			StatusCode = 200,
+			Headers = [],
+			Content = string.Empty,
+			ReasonPhrase = "OK",
+			Options = new ClientSideOptions
+			{
+				Metadata =
+				{
+					{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
+				},
+			},
+		};
+
+		var carried = NoticeUtilities.GetFromMetadata(clientSideResponse)!;
+
+		Assert.Equal(notice.Text, carried.Text);
+		Assert.Equal(notice.Url, carried.Url);
+		Assert.Equal(notice.From, carried.From);
+		Assert.Equal(notice.Until, carried.Until);
+	}
+
+	[Fact]
+	public void GetFromMetadata_ReturnsNullWhenNoNoticeWasCarried()
+	{
+		var clientSideResponse = new ClientSideResponse
+		{
+			RequestId = 2,
+			StatusCode = 200,
+			Headers = [],
+			Content = string.Empty,
+			ReasonPhrase = "OK",
+			Options = new ClientSideOptions
+			{
+				Metadata =
+				{
+					{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(null) },
+				},
+			},
+		};
+
+		Assert.Null(NoticeUtilities.GetFromMetadata(clientSideResponse));
+	}
+}
