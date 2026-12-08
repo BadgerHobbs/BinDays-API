@@ -5,7 +5,6 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -91,7 +90,7 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 	/// <summary>
 	/// Regex for the date the festive collections page was last modified.
 	/// </summary>
-	[GeneratedRegex(@"Last modified on (?<date>\d{1,2} \w+ \d{4})")]
+	[GeneratedRegex(@"Last modified on (?<date>\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4})")]
 	private static partial Regex LastModifiedRegex();
 
 	/// <inheritdoc/>
@@ -345,11 +344,12 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 		var noticeMatch = FestiveNoticeRegex().Match(content);
 		var lastModifiedMatch = LastModifiedRegex().Match(content);
 
-		if (!noticeMatch.Success || !lastModifiedMatch.Success
-			|| !DateOnly.TryParseExact(lastModifiedMatch.Groups["date"].Value, "dd MMMM yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var lastModified))
+		if (!noticeMatch.Success || !lastModifiedMatch.Success)
 		{
 			return null;
 		}
+
+		var lastModified = DateUtilities.ParseDateExact(lastModifiedMatch.Groups["date"].Value, "d MMMM yyyy");
 
 		int christmasYear;
 		if (lastModified.Month >= 10)
