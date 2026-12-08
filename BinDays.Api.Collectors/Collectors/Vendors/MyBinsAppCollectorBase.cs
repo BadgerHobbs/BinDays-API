@@ -225,13 +225,14 @@ internal abstract partial class MyBinsAppCollectorBase : GovUkCollectorBase
 		var id = item.TryGetProperty("custom_period_id", out var idElement) ? idElement.GetString() : null;
 
 		if (id == null || notices.ContainsKey(id)
-			|| !item.TryGetProperty("from_date", out var fromElement)
-			|| !item.TryGetProperty("to_date", out var toElement)
-			|| !DateOnly.TryParseExact(fromElement.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from)
-			|| !DateOnly.TryParseExact(toElement.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var until))
+			|| !item.TryGetProperty("from_date", out var fromElement) || fromElement.ValueKind != JsonValueKind.String
+			|| !item.TryGetProperty("to_date", out var toElement) || toElement.ValueKind != JsonValueKind.String)
 		{
 			return;
 		}
+
+		var from = DateUtilities.ParseDateExact(fromElement.GetString()!, "yyyy-MM-dd");
+		var until = DateUtilities.ParseDateExact(toElement.GetString()!, "yyyy-MM-dd");
 
 		var title = item.TryGetProperty("title", out var titleElement) ? titleElement.GetString() : null;
 		var description = item.TryGetProperty("description", out var descriptionElement) ? descriptionElement.GetString() : null;
