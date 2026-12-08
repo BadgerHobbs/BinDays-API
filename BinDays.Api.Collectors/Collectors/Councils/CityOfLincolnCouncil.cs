@@ -80,7 +80,7 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 	/// <summary>
 	/// Regex to extract the bin name and collection date from the entries HTML fragment.
 	/// </summary>
-	[GeneratedRegex(@"<strong>(?<name>[^<]+)</strong>\s*</td>\s*<tr>\s*<td[^>]*>\s*<strong>Collection On:\s*</strong>(?<date>[^<]+)<p")]
+	[GeneratedRegex(@"<strong>(?<name>[^<]+)</strong>\s*</td>\s*<tr>\s*<td[^>]*>\s*<strong>Collection On:\s*</strong>\s*[A-Za-z]+\s+(?<date>[^<]+)<p")]
 	private static partial Regex BinDaysRegex();
 
 	/// <inheritdoc/>
@@ -248,7 +248,8 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 				var service = rawBinDay.Groups["name"].Value.Trim();
 				var dateString = rawBinDay.Groups["date"].Value.Trim();
 
-				var date = DateUtilities.ParseDateExact(dateString, "dddd d MMMM yyyy");
+				// Weekday is skipped, as rescheduled festive dates keep the original day name (e.g. "Friday 19 December 2026" is a Saturday)
+				var date = DateUtilities.ParseDateExact(dateString, "d MMMM yyyy");
 
 				var matchedBins = ProcessingUtilities.GetMatchingBins(_binTypes, service);
 
