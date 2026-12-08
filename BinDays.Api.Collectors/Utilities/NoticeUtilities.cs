@@ -1,7 +1,6 @@
 namespace BinDays.Api.Collectors.Utilities;
 
 using BinDays.Api.Collectors.Models;
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -73,18 +72,6 @@ public static partial class NoticeUtilities
 	private static partial Regex HorizontalWhitespaceRegex();
 
 	/// <summary>
-	/// Regex for dates with a year, e.g. "Friday 25th December 2026" or "1 January 2027".
-	/// </summary>
-	[GeneratedRegex(@"\b(?<day>\d{1,2})(?:st|nd|rd|th)?\s+(?<month>January|February|March|April|May|June|July|August|September|October|November|December)\s+(?<year>20\d{2})\b", RegexOptions.IgnoreCase)]
-	private static partial Regex DateWithYearRegex();
-
-	/// <summary>
-	/// Regex for the year of a Christmas period, e.g. "Christmas 2026", "2026/27" or "2026 to 2027".
-	/// </summary>
-	[GeneratedRegex(@"\bChristmas(?:\s+and\s+New\s+Year)?\s+(?<year>20\d{2})\b|\b(?<year>20\d{2})\s*(?:/|-|–|to)\s*(?:20)?\d{2}\b", RegexOptions.IgnoreCase)]
-	private static partial Regex ChristmasYearRegex();
-
-	/// <summary>
 	/// Creates a notice from the HTML or text a council publishes.
 	/// </summary>
 	/// <param name="html">The notice's HTML or text.</param>
@@ -131,76 +118,6 @@ public static partial class NoticeUtilities
 			.Where(line => line.Length > 0);
 
 		return BlockBreakRegex().Replace(string.Join('\n', lines), "\n\n").Trim();
-	}
-
-	/// <summary>
-	/// Finds every date in the text that states its year.
-	/// </summary>
-	/// <remarks>
-	/// Dates without a year are ignored rather than given one, so a notice is never dated by guessing.
-	/// </remarks>
-	/// <param name="text">The text to search.</param>
-	/// <returns>The dates found, in the order they appear.</returns>
-	public static IReadOnlyCollection<DateOnly> FindDates(string text)
-	{
-		var dates = new List<DateOnly>();
-
-		foreach (Match match in DateWithYearRegex().Matches(text))
-		{
-			var value = $"{match.Groups["day"].Value} {match.Groups["month"].Value} {match.Groups["year"].Value}";
-
-			if (DateOnly.TryParseExact(value, "d MMMM yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-			{
-				dates.Add(date);
-			}
-		}
-
-		return [.. dates];
-	}
-
-	/// <summary>
-	/// Gets the last date a Christmas and New Year notice applies to.
-	/// </summary>
-	/// <remarks>
-	/// The year comes from the notice itself: a heading such as "Christmas 2026" or "2026/27", or a December or
-	/// January date that states its year. The notice then applies until the last date it states, after which the
-	/// changes it describes are over, or until 31 January if it states no dates. Without a year the notice could be
-	/// last year's, so null is returned.
-	/// </remarks>
-	/// <param name="text">The notice text.</param>
-	/// <returns>The last date the notice applies to, or null if the notice doesn't say which Christmas it is for.</returns>
-	public static DateOnly? GetChristmasNoticeUntil(string text)
-	{
-		var dates = FindDates(text);
-
-		int? christmasYear = null;
-
-		var yearMatch = ChristmasYearRegex().Match(text);
-		if (yearMatch.Success)
-		{
-			christmasYear = int.Parse(yearMatch.Groups["year"].Value, CultureInfo.InvariantCulture);
-		}
-		else
-		{
-			var festiveDate = dates.FirstOrDefault(date => date.Month is 12 or 1);
-
-			if (festiveDate != default)
-			{
-				christmasYear = festiveDate.Month == 12 ? festiveDate.Year : festiveDate.Year - 1;
-			}
-		}
-
-		if (christmasYear == null)
-		{
-			return null;
-		}
-
-		if (dates.Count > 0)
-		{
-			return dates.Max();
-		}
-
-		return new DateOnly(christmasYear.Value + 1, 1, 31);
 	}
 
 	/// <summary>

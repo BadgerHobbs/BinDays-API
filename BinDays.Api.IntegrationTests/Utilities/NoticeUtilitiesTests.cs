@@ -113,36 +113,4 @@ public class NoticeUtilitiesTests
 
 		Assert.Null(NoticeUtilities.GetFromMetadata(clientSideResponse));
 	}
-
-	[Theory]
-	[InlineData("Christmas 2026 bin collections", "2027-01-31")]
-	[InlineData("Christmas and New Year 2026 collection changes", "2027-01-31")]
-	[InlineData("Festive collections 2026/27", "2027-01-31")]
-	[InlineData("Festive collections 2026 to 2027", "2027-01-31")]
-	[InlineData("Friday 25th December 2026 moves to Saturday 26th December 2026", "2026-12-26")]
-	[InlineData("Friday 1 January 2027 moves to Saturday 2 January 2027", "2027-01-02")]
-	[InlineData("Christmas 2026: no garden waste from Friday 25th December 2026, resuming Saturday 9th January 2027", "2027-01-09")]
-	[InlineData("Christmas 2026: the last changed collection is Monday 8 February 2027", "2027-02-08")]
-	public void GetChristmasNoticeUntil_UsesTheYearInTheNotice(string text, string expected)
-	{
-		var until = NoticeUtilities.GetChristmasNoticeUntil(text);
-
-		Assert.Equal(DateOnly.Parse(expected), until);
-	}
-
-	[Theory]
-	[InlineData("Collections will change over Christmas and New Year.")]
-	[InlineData("Friday 25 December moves to Saturday 26 December.")]
-	public void GetChristmasNoticeUntil_ReturnsNullWithoutAYear(string text)
-	{
-		Assert.Null(NoticeUtilities.GetChristmasNoticeUntil(text));
-	}
-
-	[Fact]
-	public void FindDates_IgnoresDatesWithoutAYear()
-	{
-		var dates = NoticeUtilities.FindDates("Friday 25 December, then Saturday 2nd January 2027.");
-
-		Assert.Equal([new DateOnly(2027, 1, 2)], dates);
-	}
 }
