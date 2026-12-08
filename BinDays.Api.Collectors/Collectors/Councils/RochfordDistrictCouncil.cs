@@ -360,30 +360,24 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 	/// </summary>
 	/// <param name="content">The bin collections page.</param>
 	/// <param name="rawRevisedCollectionDays">The changed rows of the table.</param>
-	/// <returns>The notice, or null if the page has no notes or they don't say which Christmas they are for.</returns>
+	/// <returns>The notice, or null if the page has no notes or no changed collections.</returns>
 	private static Notice? ParseChristmasNotice(string content, MatchCollection rawRevisedCollectionDays)
 	{
 		var match = ChristmasNoticeRegex().Match(content);
 
-		if (!match.Success)
+		// The table's dates say which Christmas the notes are for, so without it there is no notice
+		if (!match.Success || rawRevisedCollectionDays.Count == 0)
 		{
 			return null;
 		}
+
+		// The notice applies from the first collection the table moves, until the last revised collection
+		var from = rawRevisedCollectionDays.Min(rawRevisedCollectionDay => DateUtilities.ParseDateExact(rawRevisedCollectionDay.Groups["normal"].Value, "d MMMM yyyy"));
+		var until = rawRevisedCollectionDays.Max(rawRevisedCollectionDay => DateUtilities.ParseDateExact(rawRevisedCollectionDay.Groups["revised"].Value, "d MMMM yyyy"));
 
 		var html = $"<p>{match.Groups["heading"].Value}</p>{match.Groups["notes"].Value}";
-		var until = NoticeUtilities.GetChristmasNoticeUntil(NoticeUtilities.ConvertHtmlToText(html));
 
-		if (until == null)
-		{
-			return null;
-		}
-
-		// The notice starts from the first collection the table moves
-		DateOnly? from = rawRevisedCollectionDays.Count > 0
-			? rawRevisedCollectionDays.Min(rawRevisedCollectionDay => DateUtilities.ParseDateExact(rawRevisedCollectionDay.Groups["normal"].Value, "d MMMM yyyy"))
-			: null;
-
-		return NoticeUtilities.CreateNotice(html, new($"{_binCollectionUrl}#christmas-collection-changes"), until.Value, from);
+		return NoticeUtilities.CreateNotice(html, new($"{_binCollectionUrl}#christmas-collection-changes"), until, from);
 	}
 
 	/// <summary>
