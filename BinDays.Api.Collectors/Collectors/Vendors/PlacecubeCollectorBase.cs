@@ -212,8 +212,10 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 		// Prepare client-side request to load Liferay tokens and session cookies
 		else if (clientSideResponse.RequestId == 1)
 		{
-			// The changes page is optional, so a failed request just means no notice
-			var notice = clientSideResponse.IsSuccessStatusCode ? CreateNotice(clientSideResponse.Content) : null;
+			// The changes page is optional, so a failed request just means no changes are applied
+			var christmasChanges = clientSideResponse.IsSuccessStatusCode
+				? ParseChristmasChanges(clientSideResponse.Content)
+				: new ChristmasChanges(null, null, null);
 
 			var clientSideRequest = new ClientSideRequest
 			{
@@ -224,7 +226,9 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 				{
 					Metadata =
 					{
-						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
+						{ "gardenWasteMove", christmasChanges.GardenWasteMove is { } move ? $"{move.From:yyyy-MM-dd}>{move.To:yyyy-MM-dd}" : string.Empty },
+						{ "gardenWastePause", christmasChanges.GardenWastePause is { } pause ? $"{pause.From:yyyy-MM-dd}>{pause.To:yyyy-MM-dd}" : string.Empty },
+						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(CreateNotice(christmasChanges)) },
 					},
 				},
 			};
@@ -320,6 +324,8 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 				binDays.Add(binDay);
 			}
 
+			binDays = ApplyGardenWasteChanges(binDays, address, clientSideResponse.Options.Metadata);
+
 			var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -336,58 +342,170 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 	}
 
 	/// <summary>
+	/// A pair of dates from the council's Christmas changes, e.g. a period, or a collection's old and new dates.
+	/// </summary>
+	/// <param name="From">The first date of the period, or the old date.</param>
+	/// <param name="To">The last date of the period, inclusive, or the new date.</param>
+	private sealed record DatePair(DateOnly From, DateOnly To);
+
+	/// <summary>
+	/// The council's Christmas collection changes.
+	/// </summary>
+	/// <param name="AmendedSchedule">The period refuse, paper and card, recycling, and food waste are on an amended schedule, or null.</param>
+	/// <param name="GardenWasteMove">The moved garden waste collection, or null.</param>
+	/// <param name="GardenWastePause">The period with no scheduled garden waste collections, or null.</param>
+	private sealed record ChristmasChanges(DatePair? AmendedSchedule, DatePair? GardenWasteMove, DatePair? GardenWastePause);
+
+	/// <summary>
+	/// Parses the council's Christmas collection changes.
+	/// </summary>
+	/// <remarks>
+	/// The council's dates have years, so last year's changes are never applied.
+	/// </remarks>
+	/// <param name="content">The Christmas changes page.</param>
+	/// <returns>The changes the page states.</returns>
+	private static ChristmasChanges ParseChristmasChanges(string content)
+	{
+		var text = WhitespaceRegex().Replace(HtmlTagRegex().Replace(content, " "), " ");
+
+		return new ChristmasChanges(
+			ParseDatePair(AmendedScheduleRegex().Match(text), "until"),
+			ParseDatePair(GardenWasteMoveRegex().Match(text), "to"),
+			ParseDatePair(GardenWastePauseRegex().Match(text), "until")
+		);
+	}
+
+	/// <summary>
+	/// Parses the "from" date and a second date from a match, e.g. "25 December 2026".
+	/// </summary>
+	/// <param name="match">The match.</param>
+	/// <param name="toGroup">The name of the group with the second date.</param>
+	/// <returns>The dates, or null if the match failed.</returns>
+	private static DatePair? ParseDatePair(Match match, string toGroup)
+	{
+		if (!match.Success)
+		{
+			return null;
+		}
+
+		return new DatePair(
+			DateUtilities.ParseDateExact(match.Groups["from"].Value, "d MMMM yyyy"),
+			DateUtilities.ParseDateExact(match.Groups[toGroup].Value, "d MMMM yyyy")
+		);
+	}
+
+	/// <summary>
+	/// Applies the garden waste changes carried in the metadata to the bin days.
+	/// </summary>
+	/// <remarks>
+	/// The lookup already shows the amended schedule for other collections, but not the garden waste changes. The
+	/// moved garden waste collection is moved to its new date, and other garden waste collections while they are
+	/// paused are removed. The moved collection is kept even when its new date is in the pause, as the council states
+	/// it, but only for addresses whose garden waste is collected on the weekday of its old date, so another round's
+	/// usual collection on the new date is still removed.
+	/// </remarks>
+	/// <param name="binDays">The bin days.</param>
+	/// <param name="address">The address.</param>
+	/// <param name="metadata">The metadata carrying the changes.</param>
+	/// <returns>The bin days with the garden waste changes applied.</returns>
+	private static List<BinDay> ApplyGardenWasteChanges(List<BinDay> binDays, Address address, Dictionary<string, string> metadata)
+	{
+		var move = ParseMetadataDatePair(metadata["gardenWasteMove"]);
+		var pause = ParseMetadataDatePair(metadata["gardenWastePause"]);
+
+		if (move != null)
+		{
+			binDays = [.. binDays.Select(binDay => IsGardenWaste(binDay) && binDay.Date == move.From
+				? new BinDay { Date = move.To, Address = address, Bins = binDay.Bins }
+				: binDay)];
+		}
+
+		if (pause == null)
+		{
+			return binDays;
+		}
+
+		var gardenWasteWeekday = binDays
+			.Where(binDay => IsGardenWaste(binDay) && (binDay.Date < pause.From || binDay.Date > pause.To))
+			.GroupBy(binDay => binDay.Date.DayOfWeek)
+			.OrderByDescending(weekday => weekday.Count())
+			.Select(weekday => (DayOfWeek?)weekday.Key)
+			.FirstOrDefault();
+
+		var isMovedRound = move != null && gardenWasteWeekday == move.From.DayOfWeek;
+
+		return [.. binDays.Where(binDay => !IsGardenWaste(binDay)
+			|| binDay.Date < pause.From
+			|| binDay.Date > pause.To
+			|| (isMovedRound && binDay.Date == move!.To))];
+	}
+
+	/// <summary>
+	/// Gets whether a bin day is a garden waste collection.
+	/// </summary>
+	/// <param name="binDay">The bin day.</param>
+	/// <returns>Whether the bin day is a garden waste collection.</returns>
+	private static bool IsGardenWaste(BinDay binDay) => binDay.Bins.Any(bin => bin.Name == "Garden Waste");
+
+	/// <summary>
+	/// Parses a pair of dates carried in the metadata, e.g. "2026-12-28>2027-01-10".
+	/// </summary>
+	/// <param name="value">The metadata value.</param>
+	/// <returns>The dates, or null if the value is empty.</returns>
+	private static DatePair? ParseMetadataDatePair(string value)
+	{
+		if (value.Length == 0)
+		{
+			return null;
+		}
+
+		var parts = value.Split('>', 2);
+
+		return new DatePair(
+			DateUtilities.ParseDateExact(parts[0], "yyyy-MM-dd"),
+			DateUtilities.ParseDateExact(parts[1], "yyyy-MM-dd")
+		);
+	}
+
+	/// <summary>
 	/// Creates the notice of the council's Christmas collection changes.
 	/// </summary>
 	/// <remarks>
 	/// The council publishes the amended schedule for refuse, paper and card, recycling, and food waste as a document,
-	/// and the collection day lookup already shows the amended dates, so the notice says so rather than repeating the
-	/// council's text, which points to the document. The garden waste changes are given as the council states them.
-	/// The council's dates have years, so last year's changes are never shown.
+	/// which the app can't open, so the notice gives the changes in its own words, and says the dates shown already
+	/// include them.
 	/// </remarks>
-	/// <param name="content">The Christmas changes page.</param>
-	/// <returns>The notice, or null if the page has no changes.</returns>
-	private Notice? CreateNotice(string content)
+	/// <param name="christmasChanges">The Christmas changes.</param>
+	/// <returns>The notice, or null if there are no changes.</returns>
+	private Notice? CreateNotice(ChristmasChanges christmasChanges)
 	{
-		var text = WhitespaceRegex().Replace(HtmlTagRegex().Replace(content, " "), " ");
-
 		var paragraphs = new List<string>();
 		var dates = new List<DateOnly>();
 
-		var amendedScheduleMatch = AmendedScheduleRegex().Match(text);
-		if (amendedScheduleMatch.Success)
+		if (christmasChanges.AmendedSchedule is { } amendedSchedule)
 		{
-			var from = DateUtilities.ParseDateExact(amendedScheduleMatch.Groups["from"].Value, "d MMMM yyyy");
-			var until = DateUtilities.ParseDateExact(amendedScheduleMatch.Groups["until"].Value, "d MMMM yyyy");
-
-			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"Refuse, paper and card, recycling, and food waste collections are on an amended schedule from {from:dddd d MMMM} to {until:dddd d MMMM}."));
-			paragraphs.Add("The dates shown already include the amended schedule.");
-			dates.Add(until);
+			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"Refuse, paper and card, recycling, and food waste collections are on an amended schedule from {amendedSchedule.From:dddd d MMMM} to {amendedSchedule.To:dddd d MMMM}."));
+			dates.Add(amendedSchedule.To);
 		}
 
-		var gardenWasteMoveMatch = GardenWasteMoveRegex().Match(text);
-		if (gardenWasteMoveMatch.Success)
+		if (christmasChanges.GardenWasteMove is { } move)
 		{
-			var from = DateUtilities.ParseDateExact(gardenWasteMoveMatch.Groups["from"].Value, "d MMMM yyyy");
-			var to = DateUtilities.ParseDateExact(gardenWasteMoveMatch.Groups["to"].Value, "d MMMM yyyy");
-
-			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"The garden waste collection due on {from:dddd d MMMM} will take place on {to:dddd d MMMM} instead."));
-			dates.Add(to);
+			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"The garden waste collection due on {move.From:dddd d MMMM} will take place on {move.To:dddd d MMMM} instead."));
+			dates.Add(move.To);
 		}
 
-		var gardenWastePauseMatch = GardenWastePauseRegex().Match(text);
-		if (gardenWastePauseMatch.Success)
+		if (christmasChanges.GardenWastePause is { } pause)
 		{
-			var from = DateUtilities.ParseDateExact(gardenWastePauseMatch.Groups["from"].Value, "d MMMM yyyy");
-			var until = DateUtilities.ParseDateExact(gardenWastePauseMatch.Groups["until"].Value, "d MMMM yyyy");
-
-			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"There are no scheduled garden waste collections from {from:dddd d MMMM} to {until:dddd d MMMM}."));
-			dates.Add(until);
+			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"There are no other garden waste collections from {pause.From:dddd d MMMM} to {pause.To:dddd d MMMM}."));
+			dates.Add(pause.To);
 		}
 
 		if (paragraphs.Count == 0)
 		{
 			return null;
 		}
+
+		paragraphs.Add("The dates shown already include these changes.");
 
 		return NoticeUtilities.CreateNotice(
 			string.Concat(paragraphs.Select(paragraph => $"<p>{paragraph}</p>")),
