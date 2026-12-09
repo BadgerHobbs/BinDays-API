@@ -132,6 +132,12 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 				.GetProperty("transformed")
 				.GetProperty("rows_data");
 
+			// No matching addresses are returned as an empty array rather than an object
+			if (rowsData.ValueKind == JsonValueKind.Array)
+			{
+				return new GetAddressesResponse { Addresses = [] };
+			}
+
 			// Iterate through each address, and create a new address object
 			var addresses = new List<Address>();
 			foreach (var row in rowsData.EnumerateObject())
@@ -221,6 +227,12 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 				.GetProperty("integration")
 				.GetProperty("transformed")
 				.GetProperty("rows_data");
+
+			// An address without a collection schedule is returned as an empty array rather than an object
+			if (rowsData.ValueKind == JsonValueKind.Array)
+			{
+				return new GetBinDaysResponse { BinDays = [] };
+			}
 
 			var row = rowsData.GetProperty("0");
 			var binDays = new List<BinDay>();
