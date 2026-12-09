@@ -5,6 +5,8 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -63,6 +65,25 @@ internal sealed partial class WirralCouncil : GovUkCollectorBase, ICollector
 	/// </summary>
 	[GeneratedRegex(@"<li class=""waste-collection__day[^""]*"">[\s\S]*?datetime=""(?<date>[^""]+)""[\s\S]*?waste-collection__day--type"">\s*(?<service>[^<]+)\s*<")]
 	private static partial Regex BinDaysRegex();
+
+	/// <summary>
+	/// Regex for the dates in the council's banner that there are no garden waste collections between, e.g. "no garden
+	/// waste collections between 21 December 2026 and 18 January 2027".
+	/// </summary>
+	[GeneratedRegex(@"no (?:brown )?garden waste (?:bin )?collections between (?<from>\d{1,2} [A-Za-z]+ \d{4}) and (?<until>\d{1,2} [A-Za-z]+ \d{4})", RegexOptions.IgnoreCase)]
+	private static partial Regex GardenWasteShutdownRegex();
+
+	/// <summary>
+	/// Regex for HTML tags.
+	/// </summary>
+	[GeneratedRegex(@"<[^>]+>")]
+	private static partial Regex HtmlTagRegex();
+
+	/// <summary>
+	/// Regex for runs of whitespace, including non-breaking spaces.
+	/// </summary>
+	[GeneratedRegex(@"(?:\s|&nbsp;)+")]
+	private static partial Regex WhitespaceRegex();
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
@@ -166,9 +187,30 @@ internal sealed partial class WirralCouncil : GovUkCollectorBase, ICollector
 				binDays.Add(binDay);
 			}
 
+			// The council's banner says when garden waste collections are shut down, and the lookup still lists them, so
+			// they are removed, and addresses with garden waste collections are told why
+			Notice? notice = null;
+
+			var text = WhitespaceRegex().Replace(HtmlTagRegex().Replace(clientSideResponse.Content, string.Empty), " ");
+			var shutdownMatch = GardenWasteShutdownRegex().Match(text);
+			if (shutdownMatch.Success && binDays.Any(binDay => binDay.Bins.Any(bin => bin.Name == "Garden Waste")))
+			{
+				var from = DateUtilities.ParseDateExact(shutdownMatch.Groups["from"].Value, "d MMMM yyyy");
+				var until = DateUtilities.ParseDateExact(shutdownMatch.Groups["until"].Value, "d MMMM yyyy");
+
+				binDays = [.. binDays.Where(binDay => !(binDay.Bins.Any(bin => bin.Name == "Garden Waste") && binDay.Date >= from && binDay.Date <= until))];
+
+				notice = NoticeUtilities.CreateNotice(
+					string.Create(CultureInfo.InvariantCulture, $"<p>There will be no garden waste collections between {from:dddd d MMMM} and {until:dddd d MMMM}.</p><p>Garden waste collections in this period have been removed from the dates shown.</p>"),
+					new($"https://www.wirral.gov.uk/bins-and-recycling/bin-collection-dates/view/{address.Uid!}"),
+					until
+				);
+			}
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				Notices = notice != null ? [notice] : null,
 			};
 
 			return getBinDaysResponse;
