@@ -162,6 +162,12 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 				.GetProperty("transformed")
 				.GetProperty("rows_data");
 
+			// No matching addresses are returned as an empty array rather than an object
+			if (rowsData.ValueKind == JsonValueKind.Array)
+			{
+				return new GetAddressesResponse { Addresses = [] };
+			}
+
 			// Iterate through each address, and create a new address object
 			var addresses = new List<Address>();
 			foreach (var row in rowsData.EnumerateObject())
@@ -286,10 +292,18 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
-			var datesString = jsonDocument.RootElement
+			var rowsData = jsonDocument.RootElement
 				.GetProperty("integration")
 				.GetProperty("transformed")
-				.GetProperty("rows_data")
+				.GetProperty("rows_data");
+
+			// An address without a collection schedule is returned as an empty array rather than an object
+			if (rowsData.ValueKind == JsonValueKind.Array)
+			{
+				return new GetBinDaysResponse { BinDays = [] };
+			}
+
+			var datesString = rowsData
 				.GetProperty("0")
 				.GetProperty("DatesForCalendarCreation")
 				.GetString()!;
