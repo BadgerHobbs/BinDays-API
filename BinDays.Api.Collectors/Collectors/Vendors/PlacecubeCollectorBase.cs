@@ -3,6 +3,8 @@ namespace BinDays.Api.Collectors.Collectors.Vendors;
 using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -20,6 +22,45 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 	/// The list of bin types for this collector.
 	/// </summary>
 	protected abstract IReadOnlyCollection<Bin> BinTypes { get; }
+
+	/// <summary>
+	/// The council's page of Christmas collection changes.
+	/// </summary>
+	private string ChristmasChangesUrl => $"{BaseUrl}/w/christmas-waste-collections";
+
+	/// <summary>
+	/// Regex for the period refuse, paper and card, recycling, and food waste collections are on an amended schedule,
+	/// e.g. "From Friday 25 December 2026 to Saturday 16 January 2027, refuse, paper and card, recycling, and food
+	/// waste collections, will be on an amended schedule".
+	/// </summary>
+	[GeneratedRegex(@"From [A-Za-z]+ (?<from>\d{1,2} [A-Za-z]+ \d{4}) to [A-Za-z]+ (?<until>\d{1,2} [A-Za-z]+ \d{4}), refuse[^.]*? will be on an amended schedule")]
+	private static partial Regex AmendedScheduleRegex();
+
+	/// <summary>
+	/// Regex for a moved garden waste collection, e.g. "The collection that would have taken place on Friday 25
+	/// December 2026 will take place on Tuesday 29 December 2026 instead".
+	/// </summary>
+	[GeneratedRegex(@"collection that would have taken place on [A-Za-z]+ (?<from>\d{1,2} [A-Za-z]+ \d{4}) will take place on [A-Za-z]+ (?<to>\d{1,2} [A-Za-z]+ \d{4}) instead")]
+	private static partial Regex GardenWasteMoveRegex();
+
+	/// <summary>
+	/// Regex for the period with no scheduled garden waste collections, e.g. "From Monday 28 December 2026 to Sunday 10
+	/// January 2027, there will be no scheduled garden waste collections".
+	/// </summary>
+	[GeneratedRegex(@"From [A-Za-z]+ (?<from>\d{1,2} [A-Za-z]+ \d{4}) to [A-Za-z]+ (?<until>\d{1,2} [A-Za-z]+ \d{4}), there will be no scheduled garden waste collections")]
+	private static partial Regex GardenWastePauseRegex();
+
+	/// <summary>
+	/// Regex for HTML tags.
+	/// </summary>
+	[GeneratedRegex(@"<[^>]+>")]
+	private static partial Regex HtmlTagRegex();
+
+	/// <summary>
+	/// Regex for runs of whitespace, including non-breaking spaces.
+	/// </summary>
+	[GeneratedRegex(@"(?:\s|&nbsp;)+")]
+	private static partial Regex WhitespaceRegex();
 
 	/// <summary>
 	/// Regex to extract the Liferay CSRF auth token.
@@ -151,13 +192,13 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare initial client-side request to load Liferay tokens and session cookies
+		// Prepare client-side request for getting the Christmas collection changes
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{BaseUrl}/check-your-collection-day",
+				Url = ChristmasChangesUrl,
 				Method = "GET",
 			};
 
@@ -168,8 +209,35 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 
 			return getBinDaysResponse;
 		}
-		// Process initial page, format multipart body, and post to Liferay portlet
+		// Prepare client-side request to load Liferay tokens and session cookies
 		else if (clientSideResponse.RequestId == 1)
+		{
+			// The changes page is optional, so a failed request just means no notice
+			var notice = clientSideResponse.IsSuccessStatusCode ? CreateNotice(clientSideResponse.Content) : null;
+
+			var clientSideRequest = new ClientSideRequest
+			{
+				RequestId = 2,
+				Url = $"{BaseUrl}/check-your-collection-day",
+				Method = "GET",
+				Options = new ClientSideOptions
+				{
+					Metadata =
+					{
+						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
+					},
+				},
+			};
+
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = clientSideRequest,
+			};
+
+			return getBinDaysResponse;
+		}
+		// Process initial page, format multipart body, and post to Liferay portlet
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var token = TokenRegex().Match(clientSideResponse.Content).Groups["token"].Value;
 			var formDate = FormDateRegex().Match(clientSideResponse.Content).Groups["formDate"].Value;
@@ -193,7 +261,7 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
+				RequestId = 3,
 				Url = $"{BaseUrl}/check-your-collection-day?p_p_id=com_placecube_digitalplace_local_waste_portlet_CollectionDayFinderPortlet&p_p_lifecycle=0&p_p_state=normal&p_p_mode=view&_com_placecube_digitalplace_local_waste_portlet_CollectionDayFinderPortlet_mvcRenderCommandName=%2Fcollection_day_finder%2Fget_days",
 				Method = "POST",
 				Headers = new()
@@ -213,6 +281,10 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 					{ "sec-fetch-site", "same-origin" },
 				},
 				Body = requestBody,
+				Options = new ClientSideOptions
+				{
+					Metadata = clientSideResponse.Options.Metadata,
+				},
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -223,7 +295,7 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 			return getBinDaysResponse;
 		}
 		// Parse resulting HTML portlet output to extract bin days
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var rawBinDays = BinDaysRegex().Matches(clientSideResponse.Content)!;
 
@@ -248,9 +320,12 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 				binDays.Add(binDay);
 			}
 
+			var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				Notices = notice != null ? [notice] : null,
 			};
 
 			return getBinDaysResponse;
@@ -258,5 +333,66 @@ internal abstract partial class PlacecubeCollectorBase : GovUkCollectorBase
 
 		// Throw exception for invalid request
 		throw new InvalidOperationException("Invalid client-side request.");
+	}
+
+	/// <summary>
+	/// Creates the notice of the council's Christmas collection changes.
+	/// </summary>
+	/// <remarks>
+	/// The council publishes the amended schedule for refuse, paper and card, recycling, and food waste as a document,
+	/// and the collection day lookup already shows the amended dates, so the notice says so rather than repeating the
+	/// council's text, which points to the document. The garden waste changes are given as the council states them.
+	/// The council's dates have years, so last year's changes are never shown.
+	/// </remarks>
+	/// <param name="content">The Christmas changes page.</param>
+	/// <returns>The notice, or null if the page has no changes.</returns>
+	private Notice? CreateNotice(string content)
+	{
+		var text = WhitespaceRegex().Replace(HtmlTagRegex().Replace(content, " "), " ");
+
+		var paragraphs = new List<string>();
+		var dates = new List<DateOnly>();
+
+		var amendedScheduleMatch = AmendedScheduleRegex().Match(text);
+		if (amendedScheduleMatch.Success)
+		{
+			var from = DateUtilities.ParseDateExact(amendedScheduleMatch.Groups["from"].Value, "d MMMM yyyy");
+			var until = DateUtilities.ParseDateExact(amendedScheduleMatch.Groups["until"].Value, "d MMMM yyyy");
+
+			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"Refuse, paper and card, recycling, and food waste collections are on an amended schedule from {from:dddd d MMMM} to {until:dddd d MMMM}."));
+			paragraphs.Add("The dates shown already include the amended schedule.");
+			dates.Add(until);
+		}
+
+		var gardenWasteMoveMatch = GardenWasteMoveRegex().Match(text);
+		if (gardenWasteMoveMatch.Success)
+		{
+			var from = DateUtilities.ParseDateExact(gardenWasteMoveMatch.Groups["from"].Value, "d MMMM yyyy");
+			var to = DateUtilities.ParseDateExact(gardenWasteMoveMatch.Groups["to"].Value, "d MMMM yyyy");
+
+			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"The garden waste collection due on {from:dddd d MMMM} will take place on {to:dddd d MMMM} instead."));
+			dates.Add(to);
+		}
+
+		var gardenWastePauseMatch = GardenWastePauseRegex().Match(text);
+		if (gardenWastePauseMatch.Success)
+		{
+			var from = DateUtilities.ParseDateExact(gardenWastePauseMatch.Groups["from"].Value, "d MMMM yyyy");
+			var until = DateUtilities.ParseDateExact(gardenWastePauseMatch.Groups["until"].Value, "d MMMM yyyy");
+
+			paragraphs.Add(string.Create(CultureInfo.InvariantCulture, $"There are no scheduled garden waste collections from {from:dddd d MMMM} to {until:dddd d MMMM}."));
+			dates.Add(until);
+		}
+
+		if (paragraphs.Count == 0)
+		{
+			return null;
+		}
+
+		return NoticeUtilities.CreateNotice(
+			string.Concat(paragraphs.Select(paragraph => $"<p>{paragraph}</p>")),
+			new(ChristmasChangesUrl),
+			dates.Max()
+		);
 	}
 }
