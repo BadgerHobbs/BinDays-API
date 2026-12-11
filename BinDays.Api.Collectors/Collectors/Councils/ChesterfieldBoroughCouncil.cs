@@ -22,6 +22,9 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 	/// <inheritdoc/>
 	public override string GovUkId => "chesterfield";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

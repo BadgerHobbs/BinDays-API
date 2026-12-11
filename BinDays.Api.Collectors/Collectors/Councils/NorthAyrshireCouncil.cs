@@ -24,6 +24,9 @@ internal sealed partial class NorthAyrshireCouncil : GovUkCollectorBase, ICollec
 	/// <inheritdoc/>
 	public override string GovUkId => "north-ayrshire";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

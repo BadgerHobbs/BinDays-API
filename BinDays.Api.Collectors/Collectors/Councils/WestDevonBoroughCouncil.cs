@@ -20,6 +20,9 @@ internal sealed class WestDevonBoroughCouncil : FccCollectorBase, ICollector
 	public override string GovUkId => "west-devon";
 
 	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
+	/// <inheritdoc/>
 	protected override string BaseUrl => "https://westdevon.fccenvironment.co.uk/";
 
 	/// <inheritdoc/>

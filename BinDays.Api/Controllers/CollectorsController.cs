@@ -444,7 +444,7 @@ public class CollectorsController : ControllerBase
 		{
 			_logger.LogInformation("Returning {BinDayCount} cached bin days for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.", cachedResponse.BinDays!.Count, govUkId, postcode, uid);
 			_metrics.RecordLookup(Endpoints.BinDays, safeGovUkId, Outcomes.CacheHit);
-			return Ok(FestiveNotice.Add(RemoveExpiredNotices(cachedResponse, DateTimeOffset.UtcNow), _collectorService.GetCollector(govUkId).WebsiteUrl, DateTimeOffset.UtcNow));
+			return Ok(FestiveNotice.Add(RemoveExpiredNotices(cachedResponse, DateTimeOffset.UtcNow), _collectorService.GetCollector(govUkId), DateTimeOffset.UtcNow));
 		}
 
 		try
@@ -473,7 +473,7 @@ public class CollectorsController : ControllerBase
 				_cache.SetString(cacheKey, JsonConvert.SerializeObject(result), cacheEntryOptions);
 			}
 
-			return Ok(FestiveNotice.Add(RemoveExpiredNotices(result, DateTimeOffset.UtcNow), _collectorService.GetCollector(govUkId).WebsiteUrl, DateTimeOffset.UtcNow));
+			return Ok(FestiveNotice.Add(RemoveExpiredNotices(result, DateTimeOffset.UtcNow), _collectorService.GetCollector(govUkId), DateTimeOffset.UtcNow));
 		}
 		catch (SupportedCollectorNotFoundException ex)
 		{

@@ -21,6 +21,9 @@ internal sealed class AmberValleyBoroughCouncil : GovUkCollectorBase, ICollector
 	/// <inheritdoc/>
 	public override string GovUkId => "amber-valley";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

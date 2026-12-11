@@ -23,6 +23,9 @@ internal sealed partial class RoyalBoroughOfWindsorAndMaidenhead : GovUkCollecto
 	/// <inheritdoc/>
 	public override string GovUkId => "windsor-and-maidenhead";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

@@ -21,6 +21,9 @@ internal sealed partial class ArgyllAndButeCouncil : GovUkCollectorBase, ICollec
 	/// <inheritdoc/>
 	public override string GovUkId => "argyll-and-bute";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

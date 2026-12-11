@@ -21,6 +21,9 @@ internal sealed partial class NorthTynesideCouncil : GovUkCollectorBase, ICollec
 	/// <inheritdoc/>
 	public override string GovUkId => "north-tyneside";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

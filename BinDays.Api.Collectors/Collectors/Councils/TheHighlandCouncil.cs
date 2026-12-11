@@ -23,6 +23,9 @@ internal sealed partial class TheHighlandCouncil : GovUkCollectorBase, ICollecto
 	/// <inheritdoc/>
 	public override string GovUkId => "highland";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

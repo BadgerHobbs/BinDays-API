@@ -23,6 +23,9 @@ internal sealed partial class WaverleyBoroughCouncil : GovUkCollectorBase, IColl
 	/// <inheritdoc/>
 	public override string GovUkId => "waverley";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

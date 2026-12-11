@@ -1,24 +1,29 @@
 namespace BinDays.Api.Services;
 
+using BinDays.Api.Collectors.Collectors;
 using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 
 /// <summary>
-/// Adds a temporary notice over Christmas and New Year to every council's bin days, unless the council has a notice of
-/// its own.
+/// Adds a notice over Christmas and New Year to every council's bin days, according to how the council's collector
+/// handles bank holiday changes.
 /// </summary>
 /// <remarks>
-/// Many councils move collections over Christmas and New Year, and not every council's lookup or collector shows the
-/// changes, so every response gets a reminder to check with the council. A collector that returns its own notice (for
-/// example one describing the council's changes) keeps it instead. See issue #1173.
+/// Many councils move collections over Christmas and New Year, and BinDays only shows the changes for some of them, so
+/// every response gets a notice saying which applies. See <see cref="BankHolidayChanges"/> and issue #1173.
 /// </remarks>
 internal static class FestiveNotice
 {
 	/// <summary>
-	/// The text of the notice.
+	/// The notice for councils whose lookup includes their changes.
 	/// </summary>
-	private const string _html = "<p>Collection days often change over Christmas and New Year.</p><p>If your council has announced changes, they may not be shown here yet, so check with your council before putting your bins out.</p>";
+	private const string _inCouncilDataHtml = "<p>Some collection days change over Christmas and New Year.</p><p>The dates shown already include these changes.</p>";
+
+	/// <summary>
+	/// The notice for councils whose changes aren't shown.
+	/// </summary>
+	private const string _checkWithCouncilHtml = "<p>Collection days often change over Christmas and New Year.</p><p>If your council has announced changes, they may not be shown here yet, so check with your council before putting your bins out.</p>";
 
 	/// <summary>
 	/// The UK time zone, used to work out today's date in the UK.
@@ -36,19 +41,24 @@ internal static class FestiveNotice
 	}
 
 	/// <summary>
-	/// Adds the notice to a response, if the collector didn't return a notice of its own.
+	/// Adds the notice for the council's collector to a response.
 	/// </summary>
 	/// <remarks>
 	/// Added from the start of December, so an app that keeps the response sees it, and shown by the app from the
-	/// start of the festive period. Applied to cached and fresh responses alike, and never cached itself.
+	/// start of the festive period. Added alongside any notices the collector returned, and never cached itself.
+	/// <list type="bullet">
+	/// <item><see cref="BankHolidayChanges.InCouncilData"/> confirmed for this Christmas: the dates include the changes.</item>
+	/// <item><see cref="BankHolidayChanges.HandledByCollector"/> with a notice of its own: nothing is added.</item>
+	/// <item>Anything else: check with the council.</item>
+	/// </list>
 	/// </remarks>
 	/// <param name="response">The bin days response.</param>
-	/// <param name="url">The council's website.</param>
+	/// <param name="collector">The council's collector.</param>
 	/// <param name="utcNow">The current time.</param>
 	/// <returns>The response with the notice, or the response unchanged.</returns>
-	internal static GetBinDaysResponse Add(GetBinDaysResponse response, Uri url, DateTimeOffset utcNow)
+	internal static GetBinDaysResponse Add(GetBinDaysResponse response, ICollector collector, DateTimeOffset utcNow)
 	{
-		if (response.NextClientSideRequest != null || response.Notices != null)
+		if (response.NextClientSideRequest != null)
 		{
 			return response;
 		}
@@ -64,11 +74,23 @@ internal static class FestiveNotice
 			return response;
 		}
 
+		var html = collector.BankHolidayChanges switch
+		{
+			BankHolidayChanges.InCouncilData when collector.BankHolidayChangesConfirmedFor == year => _inCouncilDataHtml,
+			BankHolidayChanges.HandledByCollector when response.Notices != null => null,
+			_ => _checkWithCouncilHtml,
+		};
+
+		if (html == null)
+		{
+			return response;
+		}
+
 		return new GetBinDaysResponse
 		{
 			NextClientSideRequest = response.NextClientSideRequest,
 			BinDays = response.BinDays,
-			Notices = [NoticeUtilities.CreateNotice(_html, url, until, from)!],
+			Notices = [.. response.Notices ?? [], NoticeUtilities.CreateNotice(html, collector.WebsiteUrl, until, from)!],
 		};
 	}
 }
