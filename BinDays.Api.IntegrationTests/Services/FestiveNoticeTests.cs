@@ -6,8 +6,8 @@ using System;
 using Xunit;
 
 /// <summary>
-/// Tests that <see cref="FestiveNotice"/> adds its notice only for unconfirmed councils, only over the festive period,
-/// and never over a council's own notice.
+/// Tests that <see cref="FestiveNotice"/> adds its notice only over the festive period, and never over a council's own
+/// notice.
 /// </summary>
 public sealed class FestiveNoticeTests
 {
@@ -31,7 +31,7 @@ public sealed class FestiveNoticeTests
 	[InlineData("2027-01-09T12:00:00Z", false)]
 	public void Add_AddsTheNoticeFromDecemberUntilTheEndOfTheFestivePeriod(string utcNow, bool expectNotice)
 	{
-		var result = FestiveNotice.Add(CreateResponse(), "wiltshire", _url, DateTimeOffset.Parse(utcNow));
+		var result = FestiveNotice.Add(CreateResponse(), _url, DateTimeOffset.Parse(utcNow));
 
 		Assert.Equal(expectNotice, result.Notices != null);
 	}
@@ -39,19 +39,11 @@ public sealed class FestiveNoticeTests
 	[Fact]
 	public void Add_SetsTheFestivePeriodAndCouncilWebsite()
 	{
-		var notice = Assert.Single(FestiveNotice.Add(CreateResponse(), "wiltshire", _url, DateTimeOffset.Parse("2026-12-11T12:00:00Z")).Notices!);
+		var notice = Assert.Single(FestiveNotice.Add(CreateResponse(), _url, DateTimeOffset.Parse("2026-12-11T12:00:00Z")).Notices!);
 
 		Assert.Equal(new DateOnly(2026, 12, 18), notice.From);
 		Assert.Equal(new DateOnly(2027, 1, 8), notice.Until);
 		Assert.Equal(_url, notice.Url);
-	}
-
-	[Fact]
-	public void Add_LeavesConfirmedCouncilsUnchanged()
-	{
-		var response = CreateResponse();
-
-		Assert.Same(response, FestiveNotice.Add(response, "hart", _url, DateTimeOffset.Parse("2026-12-21T12:00:00Z")));
 	}
 
 	[Fact]
@@ -63,7 +55,7 @@ public sealed class FestiveNoticeTests
 			Notices = [new Notice { Text = "Council notice", Url = _url, Until = new DateOnly(2027, 1, 10) }],
 		};
 
-		Assert.Same(response, FestiveNotice.Add(response, "wiltshire", _url, DateTimeOffset.Parse("2026-12-21T12:00:00Z")));
+		Assert.Same(response, FestiveNotice.Add(response, _url, DateTimeOffset.Parse("2026-12-21T12:00:00Z")));
 	}
 
 	private static GetBinDaysResponse CreateResponse() => new() { BinDays = [] };
