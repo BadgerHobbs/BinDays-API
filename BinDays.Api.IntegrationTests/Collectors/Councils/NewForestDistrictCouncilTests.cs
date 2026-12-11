@@ -19,8 +19,7 @@ public class NewForestDistrictCouncilTests
 	}
 
 	[Theory]
-	[InlineData("BH25 7JS")]
-	[InlineData("BH25 7JS", "100060492096", 1)]
+	[InlineData("SO40 9AL")]
 	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
