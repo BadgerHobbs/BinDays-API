@@ -20,7 +20,7 @@ public enum BankHolidayChanges
 	/// <summary>
 	/// The collector moves collections to the dates the council publishes for them, or describes the council's changes,
 	/// and returns its own notice. Dates are only moved from a published usual date to a published revised date, never
-	/// inferred. If the collector returns no notice, users are reminded to check with their council.
+	/// inferred. Nothing else is added.
 	/// </summary>
 	HandledByCollector,
 }

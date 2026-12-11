@@ -52,7 +52,7 @@ public sealed class FestiveNoticeTests
 
 		Assert.Equal(new DateOnly(2026, 12, 18), notice.From);
 		Assert.Equal(new DateOnly(2027, 1, 8), notice.Until);
-		Assert.Equal(FakeCollector.WebsiteUrl, notice.Url);
+		Assert.Equal(collector.WebsiteUrl, notice.Url);
 	}
 
 	[Fact]
@@ -80,20 +80,14 @@ public sealed class FestiveNoticeTests
 		Assert.Contains(_checkWithCouncil, Assert.Single(result.Notices!).Text);
 	}
 
-	[Fact]
-	public void Add_LeavesTheCollectorsOwnNoticeAlone()
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void Add_AddsNothingWhenTheCollectorHandlesTheChanges(bool hasOwnNotice)
 	{
-		var response = CreateResponse(_ownNotice);
+		var response = hasOwnNotice ? CreateResponse(_ownNotice) : CreateResponse();
 
 		Assert.Same(response, FestiveNotice.Add(response, new FakeCollector(BankHolidayChanges.HandledByCollector), _christmasWeek));
-	}
-
-	[Fact]
-	public void Add_RemindsCouncilsToCheckWhenTheCollectorReturnsNoNotice()
-	{
-		var result = FestiveNotice.Add(CreateResponse(), new FakeCollector(BankHolidayChanges.HandledByCollector), _christmasWeek);
-
-		Assert.Contains(_checkWithCouncil, Assert.Single(result.Notices!).Text);
 	}
 
 	private static GetBinDaysResponse CreateResponse(params Notice[] notices) => new()
@@ -107,15 +101,15 @@ public sealed class FestiveNoticeTests
 	/// </summary>
 	private sealed class FakeCollector(BankHolidayChanges bankHolidayChanges, int? confirmedFor = null) : ICollector
 	{
-		public static string Name => "Fake Collector";
+		public string Name { get; } = "Fake Collector";
 
-		public static Uri WebsiteUrl => new("https://www.example.gov.uk/");
+		public Uri WebsiteUrl { get; } = new("https://www.example.gov.uk/");
 
-		public static string GovUkId => "fake-collector";
+		public string GovUkId { get; } = "fake-collector";
 
-		public static Uri GovUkUrl => new("https://www.gov.uk/find-out-when-your-bin-collection-day-is/fake-collector");
+		public Uri GovUkUrl { get; } = new("https://www.gov.uk/find-out-when-your-bin-collection-day-is/fake-collector");
 
-		public static int Version => 1;
+		public int Version { get; } = 1;
 
 		public BankHolidayChanges BankHolidayChanges => bankHolidayChanges;
 

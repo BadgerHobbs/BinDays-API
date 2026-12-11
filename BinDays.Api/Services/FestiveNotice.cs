@@ -48,7 +48,7 @@ internal static class FestiveNotice
 	/// start of the festive period. Added alongside any notices the collector returned, and never cached itself.
 	/// <list type="bullet">
 	/// <item><see cref="BankHolidayChanges.InCouncilData"/> confirmed for this Christmas: the dates include the changes.</item>
-	/// <item><see cref="BankHolidayChanges.HandledByCollector"/> with a notice of its own: nothing is added.</item>
+	/// <item><see cref="BankHolidayChanges.HandledByCollector"/>: nothing, as the collector returns its own notice.</item>
 	/// <item>Anything else: check with the council.</item>
 	/// </list>
 	/// </remarks>
@@ -77,7 +77,7 @@ internal static class FestiveNotice
 		var html = collector.BankHolidayChanges switch
 		{
 			BankHolidayChanges.InCouncilData when collector.BankHolidayChangesConfirmedFor == year => _inCouncilDataHtml,
-			BankHolidayChanges.HandledByCollector when response.Notices != null => null,
+			BankHolidayChanges.HandledByCollector => null,
 			_ => _checkWithCouncilHtml,
 		};
 
