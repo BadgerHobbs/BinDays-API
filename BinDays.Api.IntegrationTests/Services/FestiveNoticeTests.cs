@@ -52,7 +52,7 @@ public sealed class FestiveNoticeTests
 
 		Assert.Equal(new DateOnly(2026, 12, 18), notice.From);
 		Assert.Equal(new DateOnly(2027, 1, 8), notice.Until);
-		Assert.Equal(collector.WebsiteUrl, notice.Url);
+		Assert.Equal(FakeCollector.WebsiteUrl, notice.Url);
 	}
 
 	[Fact]
@@ -107,15 +107,15 @@ public sealed class FestiveNoticeTests
 	/// </summary>
 	private sealed class FakeCollector(BankHolidayChanges bankHolidayChanges, int? confirmedFor = null) : ICollector
 	{
-		public string Name => "Fake Collector";
+		public static string Name => "Fake Collector";
 
-		public Uri WebsiteUrl => new("https://www.example.gov.uk/");
+		public static Uri WebsiteUrl => new("https://www.example.gov.uk/");
 
-		public string GovUkId => "fake-collector";
+		public static string GovUkId => "fake-collector";
 
-		public Uri GovUkUrl => new("https://www.gov.uk/find-out-when-your-bin-collection-day-is/fake-collector");
+		public static Uri GovUkUrl => new("https://www.gov.uk/find-out-when-your-bin-collection-day-is/fake-collector");
 
-		public int Version => 1;
+		public static int Version => 1;
 
 		public BankHolidayChanges BankHolidayChanges => bankHolidayChanges;
 
