@@ -19,15 +19,16 @@ public class CheshireWestAndChesterCouncilTests
 	}
 
 	[Theory]
-	[InlineData("CH1 1AB")]
-	[InlineData("CH1 1AB", "10035292928", 1)]
-	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
+	[InlineData("CH1 1AB", 2)]
+	[InlineData("CH1 1AB", 0, "10035292928", 1)]
+	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
 			_client,
 			postcode,
 			_govUkId,
 			_outputHelper,
+			addressIndex,
 			pinnedUid: pinnedUid,
 			pinnedVersion: pinnedVersion
 		);
