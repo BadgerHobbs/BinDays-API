@@ -20,9 +20,6 @@ internal sealed class MidSuffolk : PlacecubeCollectorBase, ICollector
 	public override string GovUkId => "mid-suffolk";
 
 	/// <inheritdoc/>
-	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
-
-	/// <inheritdoc/>
 	protected override string BaseUrl => "https://www.midsuffolk.gov.uk";
 
 	/// <inheritdoc/>

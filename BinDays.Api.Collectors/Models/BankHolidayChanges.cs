@@ -18,9 +18,13 @@ public enum BankHolidayChanges
 	InCouncilData,
 
 	/// <summary>
-	/// The collector moves collections to the dates the council publishes for them, or describes the council's changes,
-	/// and returns its own notice. Dates are only moved from a published usual date to a published revised date, never
-	/// inferred. Nothing else is added.
+	/// The collector has its own notice: it builds the dates from the council's published schedule, which includes its
+	/// bank holiday changes, or passes on the council's own notice from the council's data. Nothing else is added.
 	/// </summary>
+	/// <remarks>
+	/// Collectors don't read councils' festive announcements to move dates or list changes, as each council's page is
+	/// laid out differently every year, and a misread page, or a change the council's lookup already includes, would
+	/// show users a wrong date.
+	/// </remarks>
 	HandledByCollector,
 }

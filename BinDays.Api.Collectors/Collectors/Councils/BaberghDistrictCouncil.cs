@@ -20,9 +20,6 @@ internal sealed class BaberghDistrictCouncil : PlacecubeCollectorBase, ICollecto
 	public override string GovUkId => "babergh";
 
 	/// <inheritdoc/>
-	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
-
-	/// <inheritdoc/>
 	protected override string BaseUrl => "https://babergh.gov.uk";
 
 	/// <inheritdoc/>

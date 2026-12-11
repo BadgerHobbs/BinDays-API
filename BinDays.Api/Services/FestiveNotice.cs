@@ -10,20 +10,22 @@ using System;
 /// handles bank holiday changes.
 /// </summary>
 /// <remarks>
-/// Many councils move collections over Christmas and New Year, and BinDays only shows the changes for some of them, so
-/// every response gets a notice saying which applies. See <see cref="BankHolidayChanges"/> and issue #1173.
+/// Many councils move collections over Christmas and New Year. BinDays shows the dates from each council's own system
+/// and doesn't move them itself, as reading each council's announcements risks showing users a wrong date, so every
+/// response gets a notice saying whether the council's dates include its changes. See <see cref="BankHolidayChanges"/>
+/// and issue #1173.
 /// </remarks>
 internal static class FestiveNotice
 {
 	/// <summary>
 	/// The notice for councils whose lookup includes their changes.
 	/// </summary>
-	private const string _inCouncilDataHtml = "<p>Some collection days change over Christmas and New Year.</p><p>The dates shown already include these changes.</p>";
+	private const string _inCouncilDataHtml = "<p>Collection days often change over Christmas and New Year.</p><p>BinDays is an independent app, not run by your council. We show the dates from your council's own system, which already include its Christmas and New Year changes.</p>";
 
 	/// <summary>
 	/// The notice for councils whose changes aren't shown.
 	/// </summary>
-	private const string _checkWithCouncilHtml = "<p>Collection days often change over Christmas and New Year.</p><p>If your council has announced changes, they may not be shown here yet, so check with your council before putting your bins out.</p>";
+	private const string _checkWithCouncilHtml = "<p>Collection days often change over Christmas and New Year.</p><p>BinDays is an independent app, not run by your council. We show the dates from your council's own system and don't change them ourselves, so changes your council has announced elsewhere may not be shown here.</p><p>Please check with your council before putting your bins out.</p>";
 
 	/// <summary>
 	/// The UK time zone, used to work out today's date in the UK.
@@ -48,7 +50,7 @@ internal static class FestiveNotice
 	/// start of the festive period. Added alongside any notices the collector returned, and never cached itself.
 	/// <list type="bullet">
 	/// <item><see cref="BankHolidayChanges.InCouncilData"/> confirmed for this Christmas: the dates include the changes.</item>
-	/// <item><see cref="BankHolidayChanges.HandledByCollector"/>: nothing, as the collector returns its own notice.</item>
+	/// <item><see cref="BankHolidayChanges.HandledByCollector"/>: nothing, as the collector has its own notice.</item>
 	/// <item>Anything else: check with the council.</item>
 	/// </list>
 	/// </remarks>
