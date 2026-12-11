@@ -30,6 +30,18 @@ internal abstract partial class FccCollectorBase : GovUkCollectorBase
 	protected abstract IReadOnlyCollection<Bin> BinTypes { get; }
 
 	/// <summary>
+	/// The council's page of Christmas and New Year collection changes, if it has one to read a notice from.
+	/// </summary>
+	protected virtual string? ChristmasChangesUrl => null;
+
+	/// <summary>
+	/// Parses a notice from the council's page of Christmas and New Year collection changes.
+	/// </summary>
+	/// <param name="content">The Christmas changes page.</param>
+	/// <returns>The notice, or null if the page has no changes.</returns>
+	protected virtual Notice? ParseChristmasNotice(string content) => null;
+
+	/// <summary>
 	/// Regex for the fcc_session_token value from an input field.
 	/// </summary>
 	[GeneratedRegex(@"<input[^>]*name=[""']fcc_session_token[""'][^>]*value=[""'](.*?)[""']")]
@@ -147,14 +159,45 @@ internal abstract partial class FccCollectorBase : GovUkCollectorBase
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting session
-		if (clientSideResponse == null)
+		// Prepare client-side request for getting the Christmas collection changes, if the council has a page of them
+		if (clientSideResponse == null && ChristmasChangesUrl != null)
 		{
+			var clientSideRequest = new ClientSideRequest
+			{
+				RequestId = 3,
+				Url = ChristmasChangesUrl,
+				Method = "GET",
+			};
+
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = clientSideRequest,
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting session, carrying any Christmas notice through
+		else if (clientSideResponse == null || clientSideResponse.RequestId == 3)
+		{
+			// The page is only there over the festive period, so there is no notice when it is missing
+			Notice? notice = null;
+			if (clientSideResponse?.IsSuccessStatusCode == true)
+			{
+				notice = ParseChristmasNotice(clientSideResponse.Content);
+			}
+
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
 				Url = BaseUrl,
 				Method = "GET",
+				Options = new ClientSideOptions
+				{
+					Metadata =
+					{
+						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(notice) },
+					},
+				},
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -198,6 +241,10 @@ internal abstract partial class FccCollectorBase : GovUkCollectorBase
 					{ "cookie", $"fcc_session_cookie={sessionId}" }
 				},
 				Body = requestBody,
+				Options = new ClientSideOptions
+				{
+					Metadata = clientSideResponse.Options.Metadata,
+				},
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -233,9 +280,12 @@ internal abstract partial class FccCollectorBase : GovUkCollectorBase
 				binDays.Add(binDay);
 			}
 
+			var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays)
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				Notices = notice != null ? [notice] : null,
 			};
 
 			return getBinDaysResponse;

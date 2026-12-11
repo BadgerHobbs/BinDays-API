@@ -6,12 +6,14 @@ using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Chesterfield Borough Council.
 /// </summary>
-internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollector
+internal sealed partial class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Chesterfield Borough Council";
@@ -54,6 +56,24 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 		},
 	];
 
+	/// <summary>
+	/// The council's page of Christmas and New Year collection changes.
+	/// </summary>
+	private const string _christmasChangesUrl = "https://www.chesterfield.gov.uk/living-here/christmas-in-chesterfield/christmas-waste-and-recycling";
+
+	/// <summary>
+	/// Regex for the table of residential collection changes on the Christmas changes page, the first on the page.
+	/// </summary>
+	[GeneratedRegex(@"<span>Residential properties</span>.*?</table>", RegexOptions.Singleline)]
+	private static partial Regex ResidentialChangesTableRegex();
+
+	/// <summary>
+	/// Regex for the usual and revised collection days of each changed row in the table of collection changes, e.g.
+	/// "Monday 21 December" and "Saturday 19 December". Rows with "no change" are not matched.
+	/// </summary>
+	[GeneratedRegex(@"<td>(?<usual>\w+ \d{1,2} \w+)</td>\s*<td>(?<revised>\w+ \d{1,2} \w+)</td>")]
+	private static partial Regex RevisedCollectionDayRegex();
+
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -68,7 +88,7 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 
 			var getAddressesResponse = new GetAddressesResponse
 			{
-				NextClientSideRequest = CreateActionRequest("getAddressListFromPostCode", parameters),
+				NextClientSideRequest = CreateActionRequest("getAddressListFromPostCode", parameters, 1, []),
 			};
 
 			return getAddressesResponse;
@@ -110,9 +130,43 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the Christmas collection changes
 		if (clientSideResponse == null)
 		{
+			var clientSideRequest = new ClientSideRequest
+			{
+				RequestId = 1,
+				Url = _christmasChangesUrl,
+				Method = "GET",
+			};
+
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = clientSideRequest,
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days, carrying the Christmas collection changes through
+		else if (clientSideResponse.RequestId == 1)
+		{
+			// The page is only there over the festive period, so there are no changes when it is missing
+			var revisedCollectionDays = new List<string>();
+			if (clientSideResponse.IsSuccessStatusCode)
+			{
+				var residentialChangesTable = ResidentialChangesTableRegex().Match(clientSideResponse.Content).Value;
+
+				// Iterate through each changed collection day, and pair its usual date with its revised date
+				foreach (Match rawRevisedCollectionDay in RevisedCollectionDayRegex().Matches(residentialChangesTable))
+				{
+					// The table has no years, so the weekday picks the year
+					var usual = DateUtilities.ParseDateInferringYear(rawRevisedCollectionDay.Groups["usual"].Value, "dddd d MMMM");
+					var revised = DateUtilities.ParseDateInferringYear(rawRevisedCollectionDay.Groups["revised"].Value, "dddd d MMMM");
+
+					revisedCollectionDays.Add($"{usual:yyyy-MM-dd}>{revised:yyyy-MM-dd}");
+				}
+			}
+
 			var parameters = $$"""
 			{
 				"propertyUprn": "{{address.Uid}}",
@@ -122,19 +176,31 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateActionRequest("getServicesByUPRN", parameters),
+				NextClientSideRequest = CreateActionRequest("getServicesByUPRN", parameters, 2, new()
+				{
+					{ "revisedCollectionDays", string.Join(';', revisedCollectionDays) },
+				}),
 			};
 
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 1)
+		else if (clientSideResponse.RequestId == 2)
 		{
+			var revisedCollectionDays = new Dictionary<DateOnly, DateOnly>();
+			foreach (var revisedCollectionDay in clientSideResponse.Options.Metadata["revisedCollectionDays"].Split(';', StringSplitOptions.RemoveEmptyEntries))
+			{
+				var revisedCollectionDayParts = revisedCollectionDay.Split('>', 2);
+				var usual = DateUtilities.ParseDateExact(revisedCollectionDayParts[0], "yyyy-MM-dd");
+				revisedCollectionDays[usual] = DateUtilities.ParseDateExact(revisedCollectionDayParts[1], "yyyy-MM-dd");
+			}
+
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rawServices = GetReturnValue(jsonDoc).GetProperty("reducedServices").EnumerateArray();
 
 			// Iterate through each service, and create a new bin day object
 			var binDays = new List<BinDay>();
+			var isChanged = false;
 			foreach (var rawService in rawServices)
 			{
 				// Services without a scheduled collection (e.g. garden waste without a subscription) have no task
@@ -163,6 +229,22 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 					);
 					var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(utcDate, "Europe/London"));
 
+					// The council publishes its Christmas changes as a table on its website, and its system keeps the
+					// usual date until it reschedules the collection, so move a collection that is still on its usual
+					// date (the original scheduled date) to its revised day. A collection the council has already
+					// rescheduled is left as it is, so it is never moved twice.
+					var originalDate = DateOnly.FromDateTime(DateTime.Parse(
+						rawInstance.GetProperty("originalScheduledDate").GetString()!,
+						CultureInfo.InvariantCulture,
+						DateTimeStyles.AdjustToUniversal
+					));
+
+					if (date == originalDate && revisedCollectionDays.TryGetValue(date, out var revisedDate))
+					{
+						date = revisedDate;
+						isChanged = true;
+					}
+
 					var binDay = new BinDay
 					{
 						Date = date,
@@ -174,9 +256,20 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 				}
 			}
 
+			Notice? notice = null;
+			if (isChanged)
+			{
+				notice = NoticeUtilities.CreateNotice(
+					"<p>Some collection days change over Christmas and New Year.</p><p>The dates shown already include these changes.</p>",
+					new(_christmasChangesUrl),
+					revisedCollectionDays.Values.Max()
+				);
+			}
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				Notices = notice != null ? [notice] : null,
 			};
 
 			return getBinDaysResponse;
@@ -189,7 +282,7 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 	/// <summary>
 	/// Creates the client-side request for calling a method of the council's collection days component.
 	/// </summary>
-	private static ClientSideRequest CreateActionRequest(string method, string parameters)
+	private static ClientSideRequest CreateActionRequest(string method, string parameters, int requestId, Dictionary<string, string> metadata)
 	{
 		var message = $$"""
 		{
@@ -222,7 +315,7 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 
 		var clientSideRequest = new ClientSideRequest
 		{
-			RequestId = 1,
+			RequestId = requestId,
 			Url = "https://myaccount.chesterfield.gov.uk/anonymous/aura",
 			Method = "POST",
 			Headers = new()
@@ -231,6 +324,10 @@ internal sealed class ChesterfieldBoroughCouncil : GovUkCollectorBase, ICollecto
 				{ "content-type", Constants.FormUrlEncoded },
 			},
 			Body = requestBody,
+			Options = new ClientSideOptions
+			{
+				Metadata = metadata,
+			},
 		};
 
 		return clientSideRequest;
