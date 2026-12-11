@@ -20,7 +20,7 @@ internal static class FestiveNotice
 	/// <summary>
 	/// The notice for councils whose lookup includes their changes.
 	/// </summary>
-	private const string _inCouncilDataHtml = "<p>Collection days often change over Christmas and New Year.</p><p>BinDays is an independent app, not run by your council. We show the dates from your council's own system, which already include its Christmas and New Year changes.</p>";
+	private const string _inCouncilDataHtml = "<p>Collection days often change over Christmas and New Year.</p><p>BinDays is an independent app, not run by your council. We show the dates from your council's own system, which we believe already include its Christmas and New Year changes.</p>";
 
 	/// <summary>
 	/// The notice for councils whose changes aren't shown.

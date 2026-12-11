@@ -14,7 +14,7 @@ public sealed class FestiveNoticeTests
 {
 	private const string _checkWithCouncil = "check with your council";
 
-	private const string _alreadyIncluded = "already include its Christmas and New Year changes";
+	private const string _alreadyIncluded = "we believe already include its Christmas and New Year changes";
 
 	private static readonly DateTimeOffset _christmasWeek = DateTimeOffset.Parse("2026-12-21T12:00:00Z");
 
