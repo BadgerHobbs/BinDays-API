@@ -21,9 +21,9 @@ public sealed class FestiveNoticeTests
 	private static readonly Notice _ownNotice = new() { Text = "Council notice", Url = new("https://www.example.gov.uk/notice"), Until = new DateOnly(2027, 1, 8) };
 
 	[Theory]
-	[InlineData(2026, "2026-12-18", "2027-01-08")]
-	[InlineData(2027, "2027-12-18", "2028-01-08")]
-	public void GetFestivePeriod_RunsFromAWeekBeforeChristmasToAWeekAfterNewYear(int year, string from, string until)
+	[InlineData(2026, "2026-12-11", "2027-01-08")]
+	[InlineData(2027, "2027-12-11", "2028-01-08")]
+	public void GetFestivePeriod_RunsFromTwoWeeksBeforeChristmasToAWeekAfterNewYear(int year, string from, string until)
 	{
 		var (From, Until) = FestiveNotice.GetFestivePeriod(year);
 
@@ -50,7 +50,7 @@ public sealed class FestiveNoticeTests
 
 		var notice = Assert.Single(FestiveNotice.Add(CreateResponse(), collector, _christmasWeek).Notices!);
 
-		Assert.Equal(new DateOnly(2026, 12, 18), notice.From);
+		Assert.Equal(new DateOnly(2026, 12, 11), notice.From);
 		Assert.Equal(new DateOnly(2027, 1, 8), notice.Until);
 		Assert.Equal(collector.WebsiteUrl, notice.Url);
 	}

@@ -33,13 +33,13 @@ internal static class FestiveNotice
 	private static readonly TimeZoneInfo _ukTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
 	/// <summary>
-	/// Gets the festive period for a Christmas: from a week before Christmas Day until a week after New Year's Day.
+	/// Gets the festive period for a Christmas: from two weeks before Christmas Day until a week after New Year's Day.
 	/// </summary>
 	/// <param name="year">The year of the Christmas.</param>
 	/// <returns>The first and last dates of the festive period.</returns>
 	internal static (DateOnly From, DateOnly Until) GetFestivePeriod(int year)
 	{
-		return (new DateOnly(year, 12, 25).AddDays(-7), new DateOnly(year + 1, 1, 1).AddDays(7));
+		return (new DateOnly(year, 12, 25).AddDays(-14), new DateOnly(year + 1, 1, 1).AddDays(7));
 	}
 
 	/// <summary>
