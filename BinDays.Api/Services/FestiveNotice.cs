@@ -123,20 +123,13 @@ internal static class FestiveNotice
 	private static readonly TimeZoneInfo _ukTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
 	/// <summary>
-	/// Gets the festive period for a Christmas: from the Monday of the week of Christmas Day, until the Sunday of the
-	/// week after the week of New Year's Day.
+	/// Gets the festive period for a Christmas: from a week before Christmas Day until a week after New Year's Day.
 	/// </summary>
 	/// <param name="year">The year of the Christmas.</param>
 	/// <returns>The first and last dates of the festive period.</returns>
 	internal static (DateOnly From, DateOnly Until) GetFestivePeriod(int year)
 	{
-		var christmasDay = new DateOnly(year, 12, 25);
-		var newYearsDay = new DateOnly(year + 1, 1, 1);
-
-		var from = christmasDay.AddDays(-DaysSinceMonday(christmasDay));
-		var until = newYearsDay.AddDays(13 - DaysSinceMonday(newYearsDay));
-
-		return (from, until);
+		return (new DateOnly(year, 12, 25).AddDays(-7), new DateOnly(year + 1, 1, 1).AddDays(7));
 	}
 
 	/// <summary>
@@ -176,9 +169,4 @@ internal static class FestiveNotice
 			Notices = [NoticeUtilities.CreateNotice(_html, url, until, from)!],
 		};
 	}
-
-	/// <summary>
-	/// Gets how many days a date is after the Monday of its week.
-	/// </summary>
-	private static int DaysSinceMonday(DateOnly date) => ((int)date.DayOfWeek + 6) % 7;
 }
