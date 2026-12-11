@@ -20,7 +20,7 @@ public class ShropshireCouncilTests
 
 	[Theory]
 	[InlineData("SY3 7TB")]
-	[InlineData("SY3 7TB", "100070061012", 1)]
+	[InlineData("SY3 7TB", "5104313", 2)]
 	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(

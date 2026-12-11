@@ -5,13 +5,13 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Shropshire Council.
 /// </summary>
-internal sealed partial class ShropshireCouncil : GovUkCollectorBase, ICollector
+internal sealed class ShropshireCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Shropshire Council";
@@ -21,6 +21,14 @@ internal sealed partial class ShropshireCouncil : GovUkCollectorBase, ICollector
 
 	/// <inheritdoc/>
 	public override string GovUkId => "shropshire";
+
+	/// <inheritdoc/>
+	public override int Version => 2;
+
+	/// <summary>
+	/// The council ID used by the Shropshire bins website API.
+	/// </summary>
+	private const string _councilId = "32";
 
 	/// <summary>
 	/// The list of bin types for this collector.
@@ -53,107 +61,47 @@ internal sealed partial class ShropshireCouncil : GovUkCollectorBase, ICollector
 		},
 	];
 
-	/// <summary>
-	/// Regex for the addresses from the list elements.
-	/// </summary>
-	[GeneratedRegex(@"<li><a href=""/property/(?<Uprn>\d+)"">(?<Address>.*?)</li>")]
-	private static partial Regex AddressesRegex();
-
-	/// <summary>
-	/// Regex for the bin days from the list elements.
-	/// </summary>
-	[GeneratedRegex(@"<li.*?title=""(?<Date>[^""]+?)\s*-\s*(?<CollectionType>[^""]+?)""")]
-	private static partial Regex BinDaysRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting cookies
+		// Prepare client-side request for getting addresses
 		if (clientSideResponse == null)
 		{
-			// Prepare client-side request
+			var requestBody = $$"""{"councilId":"{{_councilId}}","searchQuery":"{{postcode}}"}""";
+
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = "https://bins.shropshire.gov.uk/",
-				Method = "GET",
-			};
-
-			var getAddressesResponse = new GetAddressesResponse
-			{
-				NextClientSideRequest = clientSideRequest
-			};
-
-			return getAddressesResponse;
-		}
-		// Prepare client-side request for getting addresses
-		else if (clientSideResponse.RequestId == 1)
-		{
-			// Get set-cookies from response
-			var setCookies = clientSideResponse.Headers["set-cookie"];
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookies);
-
-			// Prepare client-side request
-			var requestBody = ProcessingUtilities.ConvertDictionaryToFormData(new()
-			{
-				{"aj", "true"},
-				{"search_property", postcode},
-			});
-
-			var clientSideRequest = new ClientSideRequest
-			{
-				RequestId = 2,
-				Url = "https://bins.shropshire.gov.uk/property/",
+				Url = "https://bins.shropshire.gov.uk/api/getPropertySearch",
 				Method = "POST",
 				Headers = new() {
 					{"user-agent", Constants.UserAgent},
-					{"content-type", Constants.FormUrlEncoded},
-					{"cookie", requestCookies},
+					{"content-type", Constants.ApplicationJson},
+					{"x-recaptcha-token", "BYPASS"},
 				},
 				Body = requestBody,
 			};
 
-			var getAddressesResponse = new GetAddressesResponse
-			{
-				NextClientSideRequest = clientSideRequest
-			};
-
-			return getAddressesResponse;
+			return new GetAddressesResponse { NextClientSideRequest = clientSideRequest };
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 1)
 		{
-			// Parse response content as JSON array
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
+			var data = jsonDoc.RootElement.GetProperty("data");
 
-			// Get result property from json containing addresses html
-			var result = jsonDoc.RootElement.GetProperty("result").GetString()!;
-
-			// Get addresses from response
-			var rawAddresses = AddressesRegex().Matches(result);
-
-			// Iterate through each address json, and create a new address object
 			var addresses = new List<Address>();
-			foreach (Match rawAddress in rawAddresses)
+			foreach (var item in data.EnumerateArray())
 			{
-				var uid = rawAddress.Groups["Uprn"].Value;
-
-				var address = new Address
+				addresses.Add(new Address
 				{
-					Property = rawAddress.Groups["Address"].Value,
+					Property = item.GetProperty("name").GetString()!,
 					Postcode = postcode,
-					Uid = uid,
-				};
-
-				addresses.Add(address);
+					Uid = item.GetProperty("id").GetString()!,
+				});
 			}
 
-			var getAddressesResponse = new GetAddressesResponse
-			{
-				Addresses = [.. addresses],
-			};
-
-			return getAddressesResponse;
+			return new GetAddressesResponse { Addresses = [.. addresses] };
 		}
 
 		// Throw exception for invalid request
@@ -163,92 +111,62 @@ internal sealed partial class ShropshireCouncil : GovUkCollectorBase, ICollector
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting cookies
+		// Prepare client-side request for getting bin days
 		if (clientSideResponse == null)
 		{
-			// Prepare client-side request
+			var requestBody = $$"""{"pointId":"{{address.Uid}}","pointType":"PointAddress","councilId":"{{_councilId}}"}""";
+
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = "https://bins.shropshire.gov.uk/",
-				Method = "GET",
-			};
-
-			var getBinDaysResponse = new GetBinDaysResponse
-			{
-				NextClientSideRequest = clientSideRequest
-			};
-
-			return getBinDaysResponse;
-		}
-		// Prepare client-side request for getting bin days
-		if (clientSideResponse.RequestId == 1)
-		{
-			// Get set-cookies from response
-			var setCookies = clientSideResponse.Headers["set-cookie"];
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookies);
-
-			var requestUrl = $"https://bins.shropshire.gov.uk/property/{address.Uid}";
-
-			var clientSideRequest = new ClientSideRequest
-			{
-				RequestId = 2,
-				Url = requestUrl,
-				Method = "GET",
+				Url = "https://bins.shropshire.gov.uk/api/getCollectionDays",
+				Method = "POST",
 				Headers = new() {
 					{"user-agent", Constants.UserAgent},
-					{"cookie", requestCookies},
+					{"content-type", Constants.ApplicationJson},
+					{"x-recaptcha-token", "BYPASS"},
 				},
+				Body = requestBody,
 			};
 
-			var getBinDaysResponse = new GetBinDaysResponse
-			{
-				NextClientSideRequest = clientSideRequest
-			};
-
-			return getBinDaysResponse;
+			return new GetBinDaysResponse { NextClientSideRequest = clientSideRequest };
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 1)
 		{
-			// Get bin days from response
-			var rawBinDays = BinDaysRegex().Matches(clientSideResponse.Content)!;
+			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
+			var activeServices = jsonDoc.RootElement.GetProperty("activeServices");
 
-			// Iterate through each bin day, and create a new bin day object
 			var binDays = new List<BinDay>();
-			foreach (Match rawBinDay in rawBinDays)
+			foreach (var service in activeServices.EnumerateArray())
 			{
-				var dateString = rawBinDay.Groups["Date"].Value;
-				var collectionType = rawBinDay.Groups["CollectionType"].Value;
+				var serviceName = service.GetProperty("serviceName").GetString()!;
+				var matchedBins = ProcessingUtilities.GetMatchingBins(_binTypes, serviceName);
 
-				// Parse the date (e.g. 'Friday 4, April 2025')
-				var date = DateUtilities.ParseDateExact(dateString, "dddd d, MMMM yyyy");
-
-				// Skip bin day if in the past
-				if (date < DateOnly.FromDateTime(DateTime.Now))
+				foreach (var schedule in service.GetProperty("serviceSchedules").EnumerateArray())
 				{
-					continue;
+					if (!schedule.TryGetProperty("currentScheduledDate", out var dateElement))
+						continue;
+
+					var date = DateOnly.FromDateTime(
+						DateTimeOffset.Parse(dateElement.GetString()!, CultureInfo.InvariantCulture).UtcDateTime);
+
+					if (date < DateOnly.FromDateTime(DateTime.UtcNow))
+						continue;
+
+					binDays.Add(new BinDay
+					{
+						Date = date,
+						Address = address,
+						Bins = matchedBins,
+					});
 				}
-
-				// Get matching bin types from the type using the keys
-				var matchedBinTypes = ProcessingUtilities.GetMatchingBins(_binTypes, collectionType);
-
-				var binDay = new BinDay
-				{
-					Date = date,
-					Address = address,
-					Bins = matchedBinTypes,
-				};
-
-				binDays.Add(binDay);
 			}
 
-			var getBinDaysResponse = new GetBinDaysResponse
+			return new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
 			};
-
-			return getBinDaysResponse;
 		}
 
 		// Throw exception for invalid request
