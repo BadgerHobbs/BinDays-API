@@ -22,6 +22,12 @@ internal sealed partial class BournemouthChristchurchAndPooleCouncil : GovUkColl
 	public override string GovUkId => "bournemouth-christchurch-poole";
 
 	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
+	/// <inheritdoc/>
 	public override int Version => 2;
 
 	/// <summary>

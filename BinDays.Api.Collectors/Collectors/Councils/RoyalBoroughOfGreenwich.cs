@@ -25,6 +25,9 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 	/// <inheritdoc/>
 	public override string GovUkId => "greenwich";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>
@@ -64,10 +67,10 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 	private static partial Regex YearSuffixRegex();
 
 	/// <summary>
-	/// Regex for the usual and revised collection dates of each row in the bank holiday table.
-	/// The holiday being described changes through the year, so only the dates are matched.
+	/// Regex for the usual and revised collection dates of each row in the bank holiday table, e.g. "Friday 25 December"
+	/// and "Tuesday 29 December". The holiday being described changes through the year, so only the dates are matched.
 	/// </summary>
-	[GeneratedRegex(@"<tr><td>\w+ (?<usual>\d{1,2} \w+)[^<]*</td><td>\w+ (?<revised>\d{1,2} \w+)[^<]*</td></tr>")]
+	[GeneratedRegex(@"<tr><td>(?<usual>\w+ \d{1,2} \w+)[^<]*</td><td>(?<revised>\w+ \d{1,2} \w+)[^<]*</td></tr>")]
 	private static partial Regex BankHolidayRegex();
 
 	/// <inheritdoc/>
@@ -243,7 +246,8 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 				_ => throw new InvalidOperationException($"Unknown collection frequency: {frequency}."),
 			};
 
-			// Bank holiday changes are published without a year, so they are matched on day and month
+			// Bank holiday changes are published without a year, so they are matched on weekday, day and month, which
+			// stops last year's changes being applied
 			var bankHolidays = new Dictionary<string, string>();
 			foreach (var bankHoliday in clientSideResponse.Options.Metadata["bankHolidays"].Split(';', StringSplitOptions.RemoveEmptyEntries))
 			{
@@ -271,6 +275,7 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 
 			// Iterate through each week, and create a bin day for the collections it contains
 			var binDays = new List<BinDay>();
+			var movedDates = new List<DateOnly>();
 			var year = 0;
 			var previousMonday = DateOnly.MinValue;
 			foreach (var (rawWeekStart, isWeekA) in rawWeekStarts)
@@ -290,14 +295,22 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 
 				// Collections changed by a bank holiday are moved to the date the council published
 				var collectionDate = monday.AddDays(dayOffset);
-				if (bankHolidays.TryGetValue(collectionDate.ToString("d MMMM", CultureInfo.InvariantCulture), out var revised))
+				if (bankHolidays.TryGetValue(collectionDate.ToString("dddd d MMMM", CultureInfo.InvariantCulture), out var revised))
 				{
-					collectionDate = DateUtilities.ParseDateExact($"{revised} {collectionDate.Year}", "d MMMM yyyy");
+					var revisedParts = revised.Split(' ', 2);
+					var revisedDate = DateUtilities.ParseDateExact($"{revisedParts[1]} {collectionDate.Year}", "d MMMM yyyy");
 
 					// A collection moved out of December lands in the following year
-					if (collectionDate < monday)
+					if (revisedDate < monday)
 					{
-						collectionDate = collectionDate.AddYears(1);
+						revisedDate = revisedDate.AddYears(1);
+					}
+
+					// Only moved if the revised date is on the weekday the council gives for it
+					if (revisedDate.DayOfWeek.ToString() == revisedParts[0])
+					{
+						collectionDate = revisedDate;
+						movedDates.Add(revisedDate);
 					}
 				}
 
@@ -320,9 +333,20 @@ internal sealed partial class RoyalBoroughOfGreenwich : GovUkCollectorBase, ICol
 				throw new BinDaysNotFoundException(GovUkId, address.Postcode!, address.Uid!);
 			}
 
+			// The notice is shown from a week before the first moved collection
+			var notice = movedDates.Count > 0
+				? NoticeUtilities.CreateNotice(
+					"<p>Some collection days change over the bank holidays.</p><p>The dates shown already include these changes.</p>",
+					new("https://www.royalgreenwich.gov.uk/recycling-and-rubbish/bins-and-collections/bank-holiday-collection-dates"),
+					movedDates.Max(),
+					movedDates.Min().AddDays(-7)
+				)
+				: null;
+
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
 				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
+				Notices = notice != null ? [notice] : null,
 			};
 
 			return getBinDaysResponse;

@@ -5,7 +5,6 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
 
@@ -114,55 +113,6 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 	[GeneratedRegex(@"^today is\s+", RegexOptions.IgnoreCase)]
 	private static partial Regex TodayPrefixRegex();
 
-	/// <summary>
-	/// The council's page of festive collection changes.
-	/// </summary>
-	private const string _festiveChangesUrl = "https://www.glasgow.gov.uk/festivewaste";
-
-	/// <summary>
-	/// The bin each bin type on the festive changes page is for, e.g. "Green Bin".
-	/// </summary>
-	private static readonly IReadOnlyDictionary<string, string> _festiveBinTypes = new Dictionary<string, string>
-	{
-		{ "Green Bin", "General Waste" },
-		{ "Blue Bin", "Paper, Card & Cardboard Recycling" },
-		{ "Grey Bin", "Plastics, Cans & Cartons Recycling" },
-		{ "Purple Bin", "Glass Recycling" },
-		{ "Brown Bin", "Garden Waste" },
-	};
-
-	/// <summary>
-	/// Regex for each table of changed collection dates on the festive changes page.
-	/// </summary>
-	[GeneratedRegex(@"<table[^>]*>(?:(?!</table>).)*?New Date.*?</table>", RegexOptions.Singleline)]
-	private static partial Regex FestiveChangesTableRegex();
-
-	/// <summary>
-	/// Regex for the bin type and date cells of each row in a festive changes table, e.g. "Green Bin" followed by pairs
-	/// of current and new dates.
-	/// </summary>
-	[GeneratedRegex(@"<tr>\s*<td>(?<binType>[^<]+)</td>(?<cells>(?:\s*<td>[^<]*</td>)+)\s*</tr>")]
-	private static partial Regex FestiveChangeRowRegex();
-
-	/// <summary>
-	/// Regex for the text of each cell in a festive changes row.
-	/// </summary>
-	[GeneratedRegex(@"<td>(?<cell>[^<]*)</td>")]
-	private static partial Regex TableCellRegex();
-
-	/// <summary>
-	/// Regex for a date in a festive changes cell, e.g. "25 December 2026" in "Friday 25 December 2026". The weekday is
-	/// skipped, and cells such as "N/A" don't match.
-	/// </summary>
-	[GeneratedRegex(@"^[A-Za-z]+ (?<date>\d{1,2} [A-Za-z]+ \d{4})$")]
-	private static partial Regex FestiveDateRegex();
-
-	/// <summary>
-	/// Regex for runs of whitespace, including non-breaking spaces.
-	/// </summary>
-	[GeneratedRegex(@"(?:\s|&nbsp;)+")]
-	private static partial Regex WhitespaceRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -231,44 +181,14 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting the festive collection changes
+		// Prepare client-side request for loading the address search form
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = _festiveChangesUrl,
-				Method = "GET",
-			};
-
-			var getBinDaysResponse = new GetBinDaysResponse
-			{
-				NextClientSideRequest = clientSideRequest,
-			};
-
-			return getBinDaysResponse;
-		}
-		// Prepare client-side request for loading the address search form
-		else if (clientSideResponse.RequestId == 1)
-		{
-			// The changes page is optional, so a failed request just means no changes are applied
-			var changedCollections = clientSideResponse.IsSuccessStatusCode
-				? ParseChangedCollections(clientSideResponse.Content)
-				: [];
-
-			var clientSideRequest = new ClientSideRequest
-			{
-				RequestId = 2,
 				Url = _addressSearchUrl,
 				Method = "GET",
-				Options = new ClientSideOptions
-				{
-					Metadata =
-					{
-						{ "changedCollections", string.Join(';', changedCollections.Select(collection => $"{collection.Current:yyyy-MM-dd}>{collection.BinName}>{collection.New:yyyy-MM-dd}")) },
-						{ NoticeUtilities.MetadataKey, NoticeUtilities.ToMetadataValue(CreateNotice(changedCollections)) },
-					},
-				},
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -279,12 +199,12 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for searching addresses
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 1)
 		{
 			var viewState = GetHiddenFieldValue(clientSideResponse.Content, "__VIEWSTATE");
 			var eventValidation = GetHiddenFieldValue(clientSideResponse.Content, "__EVENTVALIDATION");
 
-			var clientSideRequest = CreateAddressSearchRequest(3, address.Postcode!, viewState, eventValidation, clientSideResponse.Options.Metadata);
+			var clientSideRequest = CreateAddressSearchRequest(2, address.Postcode!, viewState, eventValidation);
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
@@ -294,7 +214,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for selecting the address
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var viewState = GetHiddenFieldValue(clientSideResponse.Content, "__VIEWSTATE");
 			var eventValidation = GetHiddenFieldValue(clientSideResponse.Content, "__EVENTVALIDATION");
@@ -308,7 +228,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 4,
+				RequestId = 3,
 				Url = _addressSearchUrl,
 				Method = "POST",
 				Headers = new()
@@ -317,10 +237,6 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 					{ "content-type", Constants.FormUrlEncoded },
 				},
 				Body = requestBody,
-				Options = new ClientSideOptions
-				{
-					Metadata = clientSideResponse.Options.Metadata,
-				},
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -331,7 +247,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Process current month calendar and prepare next month request
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var uprn = UprnRegex().Match(clientSideResponse.Content).Groups["uprn"].Value;
 			var nextMonthArg = NextMonthArgRegex().Match(clientSideResponse.Content).Groups["arg"].Value;
@@ -357,7 +273,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 5,
+				RequestId = 4,
 				Url = $"https://onlineservices.glasgow.gov.uk/forms/refuseandrecyclingcalendar/CollectionsCalendar.aspx?UPRN={uprn}",
 				Method = "POST",
 				Headers = new()
@@ -368,7 +284,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 				Body = requestBody,
 				Options = new ClientSideOptions
 				{
-					Metadata = new(clientSideResponse.Options.Metadata)
+					Metadata = new()
 					{
 						{ "binDays", string.Join(";", metadataParts) },
 					},
@@ -383,7 +299,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Process next month calendar and combine with current month bin days
-		else if (clientSideResponse.RequestId == 5)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			// Decode current month entries from metadata ("date=image;date=image;...")
 			var previousEntries = new List<(string Date, string Image)>();
@@ -396,7 +312,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 			var nextMonthEntries = ParseCalendarEntries(clientSideResponse.Content);
 
 			// Iterate through all entries and create bin day objects
-			var binDays = new List<(string Image, BinDay BinDay)>();
+			var binDays = new List<BinDay>();
 			foreach (var (dateString, image) in previousEntries)
 			{
 				var date = DateUtilities.ParseDateExact(dateString, "dddd, dd MMMM yyyy");
@@ -409,7 +325,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 					Bins = matchedBins,
 				};
 
-				binDays.Add((image, binDay));
+				binDays.Add(binDay);
 			}
 
 			foreach (var (dateString, image) in nextMonthEntries)
@@ -424,17 +340,12 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 					Bins = matchedBins,
 				};
 
-				binDays.Add((image, binDay));
+				binDays.Add(binDay);
 			}
-
-			binDays = ApplyChangedCollections(binDays, address, clientSideResponse.Options.Metadata["changedCollections"]);
-
-			var notice = NoticeUtilities.GetFromMetadata(clientSideResponse);
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				BinDays = ProcessingUtilities.ProcessBinDays(binDays.Select(binDay => binDay.BinDay)),
-				Notices = notice != null ? [notice] : null,
+				BinDays = ProcessingUtilities.ProcessBinDays(binDays),
 			};
 
 			return getBinDaysResponse;
@@ -446,7 +357,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 	/// <summary>
 	/// Creates a client-side request for postcode address search.
 	/// </summary>
-	private static ClientSideRequest CreateAddressSearchRequest(int requestId, string postcode, string viewState, string eventValidation, Dictionary<string, string>? metadata = null)
+	private static ClientSideRequest CreateAddressSearchRequest(int requestId, string postcode, string viewState, string eventValidation)
 	{
 		var requestBody = ProcessingUtilities.ConvertDictionaryToFormData(new()
 		{
@@ -468,10 +379,6 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 				{ "content-type", Constants.FormUrlEncoded },
 			},
 			Body = requestBody,
-			Options = new ClientSideOptions
-			{
-				Metadata = metadata ?? [],
-			},
 		};
 
 		return clientSideRequest;
@@ -526,127 +433,5 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 		}
 
 		return [.. entries];
-	}
-
-	/// <summary>
-	/// A bin collection the council moves for Christmas or New Year.
-	/// </summary>
-	/// <param name="Current">The current collection date.</param>
-	/// <param name="BinName">The name of the bin moved.</param>
-	/// <param name="New">The new collection date.</param>
-	private sealed record ChangedCollection(DateOnly Current, string BinName, DateOnly New);
-
-	/// <summary>
-	/// Parses the changed collections from the council's festive changes page.
-	/// </summary>
-	/// <remarks>
-	/// Each row has a bin type followed by pairs of current and new dates, with their years. Pairs without dates, such
-	/// as "N/A", and bin types that aren't known are skipped.
-	/// </remarks>
-	/// <param name="content">The festive changes page.</param>
-	/// <returns>The changed collections.</returns>
-	private static List<ChangedCollection> ParseChangedCollections(string content)
-	{
-		content = WhitespaceRegex().Replace(content, " ");
-
-		var changedCollections = new List<ChangedCollection>();
-		foreach (Match festiveChangesTable in FestiveChangesTableRegex().Matches(content))
-		{
-			foreach (Match festiveChangeRow in FestiveChangeRowRegex().Matches(festiveChangesTable.Value))
-			{
-				var binType = festiveChangeRow.Groups["binType"].Value.Trim();
-
-				var binName = _festiveBinTypes.FirstOrDefault(festiveBinType => binType.Equals(festiveBinType.Key, StringComparison.OrdinalIgnoreCase)).Value;
-				if (binName == null)
-				{
-					continue;
-				}
-
-				var dates = TableCellRegex().Matches(festiveChangeRow.Groups["cells"].Value)
-					.Select(cell => FestiveDateRegex().Match(cell.Groups["cell"].Value.Trim()))
-					.ToList();
-
-				for (var i = 0; i + 1 < dates.Count; i += 2)
-				{
-					if (!dates[i].Success || !dates[i + 1].Success)
-					{
-						continue;
-					}
-
-					changedCollections.Add(new(
-						DateUtilities.ParseDateExact(dates[i].Groups["date"].Value, "d MMMM yyyy"),
-						binName,
-						DateUtilities.ParseDateExact(dates[i + 1].Groups["date"].Value, "d MMMM yyyy")
-					));
-				}
-			}
-		}
-
-		return changedCollections;
-	}
-
-	/// <summary>
-	/// Applies the changed collections carried in the metadata to the bin days.
-	/// </summary>
-	/// <remarks>
-	/// Changes are only published on the council's website, so each bin due on a current date is moved to its new date.
-	/// Each bin is normally collected on the same weekday, so a bin listed on more than one weekday means the calendar
-	/// already has the new dates, and they are left as listed.
-	/// </remarks>
-	/// <param name="binDays">The bin days, with the bin image each is for.</param>
-	/// <param name="address">The address.</param>
-	/// <param name="rawChangedCollections">The changed collections, e.g. "2026-12-25>General Waste>2026-12-22;...".</param>
-	/// <returns>The bin days with the changes applied.</returns>
-	private static List<(string Image, BinDay BinDay)> ApplyChangedCollections(List<(string Image, BinDay BinDay)> binDays, Address address, string rawChangedCollections)
-	{
-		var isChangedInCalendar = binDays
-			.GroupBy(binDay => binDay.Image)
-			.Any(bin => bin.Select(binDay => binDay.BinDay.Date.DayOfWeek).Distinct().Count() > 1);
-
-		if (isChangedInCalendar)
-		{
-			return binDays;
-		}
-
-		var changedCollections = new Dictionary<(DateOnly Current, string BinName), DateOnly>();
-		foreach (var rawChangedCollection in rawChangedCollections.Split(';', StringSplitOptions.RemoveEmptyEntries))
-		{
-			var changedCollectionParts = rawChangedCollection.Split('>', 3);
-			changedCollections[(DateUtilities.ParseDateExact(changedCollectionParts[0], "yyyy-MM-dd"), changedCollectionParts[1])] = DateUtilities.ParseDateExact(changedCollectionParts[2], "yyyy-MM-dd");
-		}
-
-		return [.. binDays.Select(binDay =>
-		{
-			var newDate = binDay.BinDay.Bins
-				.Select(bin => changedCollections.TryGetValue((binDay.BinDay.Date, bin.Name), out var changed) ? changed : (DateOnly?)null)
-				.FirstOrDefault(changed => changed != null);
-
-			return newDate is { } date
-				? (binDay.Image, new BinDay { Date = date, Address = address, Bins = binDay.BinDay.Bins })
-				: binDay;
-		})];
-	}
-
-	/// <summary>
-	/// Creates the notice saying the dates shown include the council's festive changes.
-	/// </summary>
-	/// <remarks>
-	/// The changes are already applied to the dates shown, so they aren't listed, as a listed change from a current
-	/// date would read as a further change to a date that has already moved.
-	/// </remarks>
-	/// <param name="changedCollections">The changed collections.</param>
-	/// <returns>The notice, or null if there are no changes.</returns>
-	private static Notice? CreateNotice(List<ChangedCollection> changedCollections)
-	{
-		if (changedCollections.Count == 0)
-		{
-			return null;
-		}
-
-		return NoticeUtilities.CreateNotice(
-			"<p>Some collection days change over Christmas and New Year.</p><p>The dates shown already include these changes.</p>",
-			new(_festiveChangesUrl),
-			changedCollections.Max(changedCollection => changedCollection.New)
-		);
 	}
 }

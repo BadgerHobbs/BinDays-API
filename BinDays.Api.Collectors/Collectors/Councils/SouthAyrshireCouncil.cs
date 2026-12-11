@@ -21,6 +21,9 @@ internal sealed class SouthAyrshireCouncil : MyBinsAppCollectorBase, ICollector
 	public override string GovUkId => "south-ayrshire";
 
 	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.HandledByCollector;
+
+	/// <inheritdoc/>
 	protected override int AuthorityId => 28;
 
 	/// <inheritdoc/>
