@@ -21,6 +21,12 @@ internal sealed partial class SouthamptonCityCouncil : GovUkCollectorBase, IColl
 	/// <inheritdoc/>
 	public override string GovUkId => "southampton";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

@@ -22,6 +22,12 @@ internal sealed class BassetlawDistrictCouncil : GovUkCollectorBase, ICollector
 	/// <inheritdoc/>
 	public override string GovUkId => "bassetlaw";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

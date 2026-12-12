@@ -24,6 +24,12 @@ internal sealed partial class CannockChaseDistrictCouncil : GovUkCollectorBase, 
 	/// <inheritdoc/>
 	public override string GovUkId => "cannock-chase";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

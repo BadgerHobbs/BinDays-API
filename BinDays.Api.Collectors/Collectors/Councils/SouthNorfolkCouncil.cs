@@ -23,6 +23,12 @@ internal sealed partial class SouthNorfolkCouncil : GovUkCollectorBase, ICollect
 	/// <inheritdoc/>
 	public override string GovUkId => "south-norfolk";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

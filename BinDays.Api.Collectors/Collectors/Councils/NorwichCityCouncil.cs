@@ -21,6 +21,12 @@ internal sealed partial class NorwichCityCouncil : GovUkCollectorBase, ICollecto
 	/// <inheritdoc/>
 	public override string GovUkId => "norwich";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

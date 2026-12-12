@@ -22,6 +22,12 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 	/// <inheritdoc/>
 	public override string GovUkId => "east-cambridgeshire";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>

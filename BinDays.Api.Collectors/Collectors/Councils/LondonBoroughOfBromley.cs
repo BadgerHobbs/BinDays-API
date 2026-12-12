@@ -22,6 +22,12 @@ internal sealed partial class LondonBoroughOfBromley : GovUkCollectorBase, IColl
 	/// <inheritdoc/>
 	public override string GovUkId => "bromley";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>
