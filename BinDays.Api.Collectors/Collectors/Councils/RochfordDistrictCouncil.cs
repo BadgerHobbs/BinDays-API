@@ -23,6 +23,12 @@ internal sealed partial class RochfordDistrictCouncil : GovUkCollectorBase, ICol
 	public override string GovUkId => "rochford";
 
 	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
+	/// <inheritdoc/>
 	public override int Version => 2;
 
 	/// <summary>

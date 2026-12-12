@@ -22,6 +22,12 @@ internal sealed class HuntingdonshireDistrictCouncil : GovUkCollectorBase, IColl
 	/// <inheritdoc/>
 	public override string GovUkId => "huntingdonshire";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>
