@@ -36,12 +36,12 @@ internal abstract class ITouchVisionCollectorBase : GovUkCollectorBase
 	/// <summary>
 	/// Shared AES Key used by this vendor.
 	/// </summary>
-	private static readonly byte[] _aesKey = Convert.FromHexString("F57E76482EE3DC3336495DEDEEF3962671B054FE353E815145E29C5689F72FEC");
+	private static readonly byte[] _aesKey = Convert.FromHexString("4D40685668637B6E4D48472D44705223392F6F7C6D29407D4774577C435E5456");
 
 	/// <summary>
 	/// Shared AES IV used by this vendor.
 	/// </summary>
-	private static readonly byte[] _aesIv = Convert.FromHexString("2CBF4FC35C69B82362D393A4F0B9971A");
+	private static readonly byte[] _aesIv = Convert.FromHexString("2C4E287B6E2B7571223B4D385D797E44");
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
