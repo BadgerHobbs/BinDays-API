@@ -93,11 +93,76 @@ request). Decide what it is:
   elements` or a renamed field all mean the council changed its format: **Website changed**. Say what
   changed. For example, "the JSON key `RESULTS_1.FIELD12` is now `RESULTSDEC_1.FIELD24`; dates are
   still present."
-- **Empty results** (status 200 but no addresses or dates for the test address): see **Collector bug**
-  in step 4.
+- **Empty results** (status 200 but no addresses or dates for the test address, usually
+  `BinDaysNotFoundException` or `AddressesNotFoundException`): do step 2c before choosing a category.
 
 If the collector got past a step, the council answered that step. Reaching the last request at all
 means no block stopped the earlier ones.
+
+### 2c. Empty Results: Test Address, Collector, or Council Data?
+
+Skip this step unless step 2b found empty results.
+
+An empty result has three possible causes, and each needs a different fix. Tell them apart before you
+categorise; never assume the test address is the problem just because it has no dates.
+
+1. **Does the council's response contain the data?** Search the last response for dates, the bin
+   names or the address. If the data is there but the collector returned nothing, the collector is
+   misreading it: **Collector bug**.
+2. **If the council says it has nothing** (an empty list, a "No information was found" or "no
+   collections" page, `rows: []`), find out whether that is true for **only the test address** or for
+   **every address**. Probe about 5 other addresses, no more, because bulk lookups trip council rate
+   limits:
+   - 2–3 other addresses in the test postcode (different `addressIndex` values), and
+   - 2 residential addresses in a **different** postcode in the council's area (for example the example
+     postcode shown on the council's lookup page).
+
+   Ignore non-residential results (schools, halls, shops, offices, post offices): they have no
+   household collections even when the council is fine, so they prove nothing either way.
+
+   Probe with a throwaway test file, then delete it. Do not edit the real test file:
+
+   ```bash
+   cat > BinDays.Api.IntegrationTests/Collectors/Councils/ZzProbeTests.cs << 'EOF'
+   namespace BinDays.Api.IntegrationTests.Collectors.Councils;
+
+   using BinDays.Api.Collectors.Collectors.Councils;
+   using BinDays.Api.IntegrationTests.Helpers;
+   using System.Threading.Tasks;
+   using Xunit;
+   using Xunit.Abstractions;
+
+   public class ZzProbeTests(ITestOutputHelper outputHelper)
+   {
+   	[Theory]
+   	[InlineData("{test postcode}", 3)]
+   	[InlineData("{test postcode}", 8)]
+   	[InlineData("{other postcode}", 0)]
+   	public async Task Probe(string postcode, int addressIndex)
+   	{
+   		await TestSteps.EndToEnd(new IntegrationTestClient(outputHelper), postcode, new {councilName}().GovUkId, outputHelper, addressIndex);
+   	}
+   }
+   EOF
+   dotnet test BinDays.Api.IntegrationTests --filter "FullyQualifiedName~ZzProbeTests" \
+     --logger "console;verbosity=detailed" > /tmp/{councilName}-probe.log 2>&1
+   rm BinDays.Api.IntegrationTests/Collectors/Councils/ZzProbeTests.cs
+   grep -E "Successfully retrieved .* bin days|No bin days found|No addresses found" /tmp/{councilName}-probe.log | sort -u
+   ```
+
+3. **Decide:**
+   - **Other residential addresses also have no dates**, especially in a different postcode: the
+     council's data is missing or being reloaded. Category **No council data**. This is a council
+     issue, not a stale test address. A test that passed in the previous scheduled run and now fails
+     the same way for several addresses points strongly to this.
+   - **Only the test address has no dates**, while others return them: the test address is stale.
+     Category **Stale test address**. Name a specific replacement that you saw return dates (postcode
+     and address index, or UID).
+   - **Every address fails, but the council's response contains the data**: **Collector bug** (see
+     point 1).
+
+Say in the issue body which addresses you probed and what each returned (postcode and outcome; leave
+out house numbers for anything outside the test postcode).
 
 ### 3. Check the Council Website with Playwright
 
@@ -120,9 +185,13 @@ Extract the council's base URL from the collector source (look for the first `Ur
 3. Check whether real addresses are returned in the results
 4. Select an address and confirm that actual bin collection dates are displayed
 
+If the website says it has no dates for the test address, select a second address (a different house in
+the same postcode) before recording the outcome. A "no information" page for one address says nothing
+about whether the website works for everyone else.
+
 Record the outcome:
 - **Website working** — you were able to complete a full address search and see bin day results
-- **Website broken** — the page failed to load, the search returned no results, an error was shown, or the page structure was unrecognisable
+- **Website broken** — the page failed to load, the search returned no results, an error was shown, the page structure was unrecognisable, or no address you tried had dates
 
 If the Playwright check cannot be completed (e.g. the URL cannot be determined), note this and fall back to log-based categorisation only.
 
@@ -137,7 +206,7 @@ Replace `{councilName}` with the actual council name from the failure entry (e.g
 
 ### 4. Categorise the Failure
 
-Use the re-run result, the collector's exception and responses from step 2b, and the Playwright result
+Use the re-run result, the collector's exception and responses from step 2b, the probes from step 2c, and the Playwright result
 to determine which category fits:
 
 - **Transient** — the test passed on re-run. The failure did not reproduce, so no code fix is needed.
@@ -154,9 +223,12 @@ to determine which category fits:
   and the collector no longer matches it. Say what changed.
 - **Collector bug** — `BinDaysNotFoundException` or `AddressesNotFoundException`, while the council's
   response (step 2b) or Playwright shows addresses and bin days for the same postcode. The collector is
-  parsing the response incorrectly (for example a regex that no longer matches the markup). If the
-  council website also has no record of the test address, the test postcode or UID needs updating
-  instead: this is still a **Collector bug**, so say which in the body.
+  parsing the response incorrectly (for example a regex that no longer matches the markup).
+- **Stale test address** — step 2c showed that only the test address has no dates, while other
+  addresses return them. The test postcode or UID needs updating to the replacement you found.
+- **No council data** — step 2c showed that the council returns no dates for other residential
+  addresses too, including in another postcode. The council's own data is missing or being reloaded.
+  No code fix is needed, and the test address is not the problem.
 
 Precedence, strongest signal first:
 
@@ -178,7 +250,9 @@ Every issue must say plainly whether anything can be done in BinDays. Pick exact
 | Transient | **Council issue** | Nothing to fix. The issue closes itself once a scheduled run passes. |
 | Website down | **Council issue** | Nothing to fix. Wait for the council website to recover. |
 | Website changed | **Action required** | Update the collector to match the council website. |
-| Collector bug | **Action required** | Fix the collector's parsing, or update the test address. |
+| Collector bug | **Action required** | Fix the collector's parsing. |
+| Stale test address | **Action required** | Update the test to the replacement address found in step 2c. |
+| No council data | **Council issue** | Nothing to fix. Wait for the council's data to return. |
 
 If the test still fails and you could not determine whether the website works, choose **Action required**. Only call
 something a council issue when you have evidence that the council side is at fault, because a council issue tells
