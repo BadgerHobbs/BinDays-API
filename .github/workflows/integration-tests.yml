@@ -4,9 +4,7 @@ env:
   DOTNET_VERSION: "10.0.x"
 
 on:
-  schedule:
-    # Runs at 08:00 UTC every day to test collectors
-    - cron: "0 8 * * *"
+  # The daily 08:00 UTC run is dispatched by a cron job on the self-hosted server, as GitHub's schedule trigger ran many hours late
   workflow_dispatch:
   push:
     branches:
