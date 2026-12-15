@@ -79,8 +79,9 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 
 	/// <summary>
 	/// Regex to extract the bin name and collection date from the entries HTML fragment.
+	/// The closing <c>&lt;/tr&gt;</c> between the name and date rows is optional, as the council has served both forms.
 	/// </summary>
-	[GeneratedRegex(@"<strong>(?<name>[^<]+)</strong>\s*</td>\s*<tr>\s*<td[^>]*>\s*<strong>Collection On:\s*</strong>\s*[A-Za-z]+\s+(?<date>[^<]+)<p")]
+	[GeneratedRegex(@"<strong>(?<name>[^<]+)</strong>\s*</td>\s*(?:</tr>\s*)?<tr>\s*<td[^>]*>\s*<strong>Collection On:\s*</strong>\s*[A-Za-z]+\s+(?<date>[^<]+)<p")]
 	private static partial Regex BinDaysRegex();
 
 	/// <inheritdoc/>
