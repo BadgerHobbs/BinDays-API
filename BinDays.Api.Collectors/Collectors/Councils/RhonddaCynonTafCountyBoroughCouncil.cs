@@ -50,6 +50,13 @@ internal sealed partial class RhonddaCynonTafCountyBoroughCouncil : GovUkCollect
 			Colour = BinColour.Black,
 			Keys = [ "black bags" ],
 		},
+		new()
+		{
+			Name = "Nappy Waste",
+			Colour = BinColour.Purple,
+			Keys = [ "purple bags" ],
+			Type = BinType.Bag,
+		},
 	];
 
 	/// <summary>
