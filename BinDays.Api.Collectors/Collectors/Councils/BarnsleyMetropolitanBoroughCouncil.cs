@@ -21,6 +21,12 @@ internal sealed partial class BarnsleyMetropolitanBoroughCouncil : GovUkCollecto
 	/// <inheritdoc/>
 	public override string GovUkId => "barnsley";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>
