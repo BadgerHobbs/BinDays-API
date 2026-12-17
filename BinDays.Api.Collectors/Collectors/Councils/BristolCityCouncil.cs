@@ -22,6 +22,12 @@ internal sealed partial class BristolCityCouncil : GovUkCollectorBase, ICollecto
 	/// <inheritdoc/>
 	public override string GovUkId => "bristol";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The API subscription key required for Bristol City Council API requests.
 	/// </summary>

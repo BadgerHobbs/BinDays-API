@@ -21,6 +21,12 @@ internal sealed partial class BlabyDistrictCouncil : GovUkCollectorBase, ICollec
 	/// <inheritdoc/>
 	public override string GovUkId => "blaby";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>
