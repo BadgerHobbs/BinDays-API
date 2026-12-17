@@ -23,6 +23,12 @@ internal sealed partial class BroadlandDistrictCouncil : GovUkCollectorBase, ICo
 	/// <inheritdoc/>
 	public override string GovUkId => "broadland";
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>
