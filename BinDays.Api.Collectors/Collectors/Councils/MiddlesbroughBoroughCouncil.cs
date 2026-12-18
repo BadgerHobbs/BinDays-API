@@ -20,6 +20,12 @@ internal sealed class MiddlesbroughBoroughCouncil : RecollectCollectorBase, ICol
 	public override string GovUkId => "middlesbrough";
 
 	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
+	/// <inheritdoc/>
 	protected override string AreaName => "MiddlesbroughUK";
 
 	/// <inheritdoc/>

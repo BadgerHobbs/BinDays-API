@@ -24,6 +24,12 @@ internal sealed partial class BroxtoweBoroughCouncil : GovUkCollectorBase, IColl
 	public override string GovUkId => "broxtowe";
 
 	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
+	/// <inheritdoc/>
 	public override int Version => 2;
 
 	/// <summary>
