@@ -299,6 +299,12 @@ internal sealed partial class BasingstokeAndDeaneBoroughCouncil : GovUkCollector
 				{
 					var dateText = WebUtility.HtmlDecode(rawDate.Groups["date"].Value).Trim();
 
+					// A lapsed garden waste subscription lists this placeholder instead of any dates
+					if (dateText == "none / unknown")
+					{
+						continue;
+					}
+
 					var date = DateUtilities.ParseDateExact(dateText, "dddd, dd MMMM yyyy");
 
 					var binDay = new BinDay

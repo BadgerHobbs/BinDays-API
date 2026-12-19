@@ -74,6 +74,13 @@ internal sealed partial class PembrokeshireCountyCouncil : GovUkCollectorBase, I
 			Type = BinType.Bin,
 			Keys = [ "Garden Waste Bin" ]
 		},
+		new()
+		{
+			Name = "Mixed Recycling",
+			Colour = BinColour.Orange,
+			Type = BinType.Bag,
+			Keys = [ "Orange Bags" ],
+		},
 	];
 
 	/// <summary>
