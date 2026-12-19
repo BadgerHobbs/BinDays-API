@@ -1,6 +1,7 @@
 namespace BinDays.Api.Collectors.Collectors.Councils;
 
 using BinDays.Api.Collectors.Collectors.Vendors;
+using BinDays.Api.Collectors.Exceptions;
 using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
@@ -143,6 +144,12 @@ internal sealed partial class CityOfCardiffCouncil : GovUkCollectorBase, ICollec
 		// Process addresses from response
 		else if (clientSideResponse.RequestId == 2)
 		{
+			// The search returns an empty 204 response when nothing matches at all
+			if (clientSideResponse.StatusCode == 204)
+			{
+				throw new AddressesNotFoundException(GovUkId, postcode);
+			}
+
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rawAddresses = jsonDoc.RootElement.GetProperty("results").EnumerateArray();
 
@@ -150,6 +157,13 @@ internal sealed partial class CityOfCardiffCouncil : GovUkCollectorBase, ICollec
 			var addresses = new List<Address>();
 			foreach (var rawAddress in rawAddresses)
 			{
+				// The search falls back to addresses sharing only the second half of the postcode when none
+				// match exactly, so skip any outside the requested postcode
+				if (rawAddress.GetProperty("postcode").GetString() != postcode)
+				{
+					continue;
+				}
+
 				var address = new Address
 				{
 					Property = rawAddress.GetProperty("address").GetString()!.Trim(),
