@@ -46,5 +46,12 @@ internal sealed class NewcastleCityCouncil : RecollectCollectorBase, ICollector
 			Colour = BinColour.Brown,
 			Keys = [ "Garden" ],
 		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Grey,
+			Type = BinType.Caddy,
+			Keys = [ "Food" ],
+		},
 	];
 }

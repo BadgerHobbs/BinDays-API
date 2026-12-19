@@ -43,6 +43,13 @@ internal sealed partial class NorthumberlandCountyCouncil : GovUkCollectorBase, 
 			Colour = BinColour.Blue,
 			Keys = [ "Recycling" ],
 		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Orange,
+			Type = BinType.Caddy,
+			Keys = [ "Food" ],
+		},
 	];
 
 	/// <summary>
