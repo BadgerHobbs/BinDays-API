@@ -53,6 +53,20 @@ internal sealed class LondonBoroughOfHackney : GovUkCollectorBase, ICollector
 			Colour = BinColour.Black,
 			Keys = [ "Wheeled Bin (180ltr)" ],
 		},
+		new()
+		{
+			Name = "Communal Recycling",
+			Colour = BinColour.Orange,
+			Type = BinType.Container,
+			Keys = [ "ES_Recycling" ],
+		},
+		new()
+		{
+			Name = "Communal Food Waste",
+			Colour = BinColour.Grey,
+			Type = BinType.Container,
+			Keys = [ "ES_Food" ],
+		},
 	];
 
 	/// <summary>

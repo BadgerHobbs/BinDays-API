@@ -234,7 +234,15 @@ internal sealed partial class BlackpoolBoroughCouncil : GovUkCollectorBase, ICol
 			var binDays = new List<BinDay>();
 			foreach (var rawCollection in jsonDoc.RootElement.EnumerateArray())
 			{
-				var service = rawCollection.GetProperty("FeatureName").GetString()!.Trim();
+				var featureName = rawCollection.GetProperty("FeatureName");
+
+				// Skip entries with no service, such as ad hoc collections
+				if (featureName.ValueKind == JsonValueKind.Null)
+				{
+					continue;
+				}
+
+				var service = featureName.GetString()!.Trim();
 				var collectionDate = rawCollection.GetProperty("ScheduledDate").GetString()!.Trim();
 
 				var date = DateUtilities.ParseDateExact(collectionDate, "yyyy-MM-dd");
