@@ -73,7 +73,7 @@ internal sealed partial class GatesheadCouncil : GovUkCollectorBase, ICollector
 	/// <summary>
 	/// Regex to capture bin collection rows from the collection table.
 	/// </summary>
-	[GeneratedRegex(@"<td>(?<day>\d{2})</td>\s*<td>\s*(?<weekday>[A-Za-z]+)\s*</td>\s*<td>\s*<a[^>]*>\s*(?<service>[^<]+?)\s*</a>")]
+	[GeneratedRegex(@"<td[^>]*>(?<day>\d{2})</td>\s*<td[^>]*>\s*(?<weekday>[A-Za-z]+)\s*</td>\s*<td[^>]*>\s*<a[^>]*>\s*(?<service>[^<]+?)\s*</a>")]
 	private static partial Regex BinRowRegex();
 
 	/// <inheritdoc/>
