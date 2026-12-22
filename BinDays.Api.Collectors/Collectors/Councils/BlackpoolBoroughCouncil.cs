@@ -64,6 +64,13 @@ internal sealed partial class BlackpoolBoroughCouncil : GovUkCollectorBase, ICol
 			Keys = [ "Food caddy" ],
 			Type = BinType.Caddy,
 		},
+		new()
+		{
+			Name = "General Waste",
+			Colour = BinColour.Red,
+			Keys = [ "Red sacks" ],
+			Type = BinType.Sack,
+		},
 	];
 
 	/// <summary>
