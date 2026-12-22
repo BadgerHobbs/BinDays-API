@@ -21,6 +21,7 @@ public class BlackpoolBoroughCouncilTests
 	[Theory]
 	[InlineData("FY2 0PP", 23)]
 	[InlineData("FY2 0PP", 0, "100010838697;52 Washington Avenue, Blackpool, FY2 0PP", 1)]
+	[InlineData("FY4 4PA", 0, "100010821243;286 Newhouse Road, , FY4 4PA", 1)]
 	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(

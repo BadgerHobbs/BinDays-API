@@ -21,6 +21,7 @@ public class LondonBoroughOfHackneyTests
 	[Theory]
 	[InlineData("E8 3AA")]
 	[InlineData("E8 3AA", "5f898d4790478c0067f8e024", 1)]
+	[InlineData("N16 8TN", "5f898d4790478c0067faa89a", 1)]
 	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
