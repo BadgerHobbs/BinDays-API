@@ -1,5 +1,6 @@
 ﻿namespace BinDays.Api.Controllers;
 
+using BinDays.Api.Collectors.Collectors;
 using BinDays.Api.Collectors.Exceptions;
 using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Services;
@@ -226,6 +227,34 @@ public class CollectorsController : ControllerBase
 	}
 
 	/// <summary>
+	/// Adds what the collector currently says about itself to a bin days response: its notices and its preview date.
+	/// </summary>
+	/// <remarks>
+	/// Applied to cached and fresh responses alike and never cached itself, so a change to the collector reaches users
+	/// on their next refresh.
+	/// </remarks>
+	/// <param name="response">The bin days response, as the collector returned it.</param>
+	/// <param name="collector">The council's collector.</param>
+	/// <param name="utcNow">The current time.</param>
+	/// <returns>The response to return to the app.</returns>
+	internal static GetBinDaysResponse AddCollectorDetails(GetBinDaysResponse response, ICollector collector, DateTimeOffset utcNow)
+	{
+		if (response.NextClientSideRequest != null)
+		{
+			return response;
+		}
+
+		var responseWithNotices = FestiveNotice.Add(RemoveExpiredNotices(response, utcNow), collector, utcNow);
+
+		return new GetBinDaysResponse
+		{
+			BinDays = responseWithNotices.BinDays,
+			Notices = responseWithNotices.Notices,
+			PreviewUntil = collector.PreviewUntil,
+		};
+	}
+
+	/// <summary>
 	/// Gets all the collectors.
 	/// </summary>
 	/// <returns>An enumerable collection of collectors or an error response.</returns>
@@ -444,7 +473,7 @@ public class CollectorsController : ControllerBase
 		{
 			_logger.LogInformation("Returning {BinDayCount} cached bin days for gov.uk ID: {GovUkId}, postcode: {Postcode}, UID: {Uid}.", cachedResponse.BinDays!.Count, govUkId, postcode, uid);
 			_metrics.RecordLookup(Endpoints.BinDays, safeGovUkId, Outcomes.CacheHit);
-			return Ok(FestiveNotice.Add(RemoveExpiredNotices(cachedResponse, DateTimeOffset.UtcNow), _collectorService.GetCollector(govUkId), DateTimeOffset.UtcNow));
+			return Ok(AddCollectorDetails(cachedResponse, _collectorService.GetCollector(govUkId), DateTimeOffset.UtcNow));
 		}
 
 		try
@@ -473,7 +502,7 @@ public class CollectorsController : ControllerBase
 				_cache.SetString(cacheKey, JsonConvert.SerializeObject(result), cacheEntryOptions);
 			}
 
-			return Ok(FestiveNotice.Add(RemoveExpiredNotices(result, DateTimeOffset.UtcNow), _collectorService.GetCollector(govUkId), DateTimeOffset.UtcNow));
+			return Ok(AddCollectorDetails(result, _collectorService.GetCollector(govUkId), DateTimeOffset.UtcNow));
 		}
 		catch (SupportedCollectorNotFoundException ex)
 		{

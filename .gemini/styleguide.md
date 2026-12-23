@@ -89,7 +89,7 @@ Most collectors should be 200-400 lines. If approaching 500+ lines, it's a code 
 ## Property Implementation
 
 - **Expression-Bodied Members**: Always use expression-bodied syntax (`=>`) for property getters, never full property blocks
-- **Documentation**: Always use `/// <inheritdoc/>` for interface properties (`Name`, `WebsiteUrl`, `GovUkId`)
+- **Documentation**: Always use `/// <inheritdoc/>` for interface properties (`Name`, `WebsiteUrl`, `GovUkId`, `PreviewUntil`)
 - **Uri Instantiation**: Use target-typed `new("url")` syntax for Uri properties
 
 Example:
@@ -99,11 +99,22 @@ Example:
 public string Name => "My New Council";
 
 /// <inheritdoc/>
-public Uri WebsiteUrl => new("https://www.mynewcouncil.gov.uk/");
+public Uri WebsiteUrl => new("https://www.mynewcouncil.gov.uk/bins/find-your-collection-day");
 
 /// <inheritdoc/>
 public override string GovUkId => "my-new-council";
+
+/// <inheritdoc/>
+public DateOnly? PreviewUntil => new(2027, 3, 31);
 ```
+
+### Preview
+
+Set `PreviewUntil` on every new collector, to about three months after it is added. Until that date the app tells users the council is in preview, and asks them to compare their bins with the council's website and report anything different. It then stops by itself, so the property can be left in place, or removed the next time the collector is changed. To end or extend a preview early, change the date: users get it the next time their app refreshes.
+
+The app links to `WebsiteUrl` and asks users to compare their bins with it, so on a new collector it must be the council's public page for finding collection days, not its homepage. Use a page that works when opened directly, not one that needs a session or an address already chosen.
+
+Preview covers what can't be confirmed without residents, such as a bin colour or a rarely used service. It doesn't lower the bar for dates: they must match the council's own lookup, and it must be clear which bins go out on each one.
 
 ---
 
@@ -138,6 +149,7 @@ Maintain consistent ordering of class members to improve code readability. Group
    - `Name`
    - `WebsiteUrl`
    - `GovUkId` (or vendor-specific overrides for vendor base collectors)
+   - `PreviewUntil` (see [Preview](#preview))
 
 2. **Bin Types**:
    - Standard collectors: `private readonly IReadOnlyCollection<Bin> _binTypes`
@@ -177,6 +189,7 @@ internal sealed partial class MyCouncil : GovUkCollectorBase, ICollector
     public string Name => "...";
     public Uri WebsiteUrl => new("...");
     public override string GovUkId => "...";
+    public DateOnly? PreviewUntil => new(...);
 
     /// <summary>
     /// The list of bin types for this collector.
@@ -1945,7 +1958,7 @@ internal sealed partial class MyNewCouncil : GovUkCollectorBase, ICollector
 	public string Name => "My New Council";
 
 	/// <inheritdoc/>
-	public Uri WebsiteUrl => new("https://www.mynewcouncil.gov.uk/");
+	public Uri WebsiteUrl => new("https://www.mynewcouncil.gov.uk/bins/find-your-collection-day");
 
 	/// <inheritdoc/>
 	public override string GovUkId => "my-new-council";
@@ -2132,7 +2145,7 @@ internal sealed class MyVendorCouncil : ITouchVisionCollectorBase, ICollector
 	public string Name => "My Vendor Council";
 
 	/// <inheritdoc/>
-	public Uri WebsiteUrl => new("https://www.myvendorcouncil.gov.uk/");
+	public Uri WebsiteUrl => new("https://www.myvendorcouncil.gov.uk/bins/find-your-collection-day");
 
 	/// <inheritdoc/>
 	public override string GovUkId => "my-vendor-council";
@@ -2252,6 +2265,8 @@ Before submitting a PR, check:
 - [ ] File in correct directory (`Collectors/Councils/`)
 - [ ] Class name matches filename
 - [ ] `internal sealed` (add `partial` only if using `[GeneratedRegex]`)
+- [ ] `PreviewUntil` set to about three months after the collector is added
+- [ ] `WebsiteUrl` opens the council's page for finding collection days, not its homepage
 - [ ] Integration test created in `IntegrationTests/Collectors/Councils/`
 - [ ] Integration test includes a pinned UID `[InlineData]` row (hardcoded UID + version literal)
 
