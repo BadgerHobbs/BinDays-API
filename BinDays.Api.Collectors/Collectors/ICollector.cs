@@ -44,6 +44,17 @@ public interface ICollector
 	public int? BankHolidayChangesConfirmedFor => null;
 
 	/// <summary>
+	/// Gets the last date the collector is in preview, or null if it has none. Until then, the app tells users that
+	/// residents haven't checked it yet, and asks them to compare their bins with the council's website.
+	/// </summary>
+	/// <remarks>
+	/// The app checks the date, so the preview ends by itself and a date in the past can be left in place. It is also
+	/// returned with every bin days response (see <see cref="GetBinDaysResponse.PreviewUntil"/>), so changing or
+	/// removing it reaches users who have already added an address the next time their app refreshes.
+	/// </remarks>
+	public DateOnly? PreviewUntil => null;
+
+	/// <summary>
 	/// Gets the addresses for a given postcode, potentially requiring multiple steps via client-side responses.
 	/// </summary>
 	/// <param name="postcode">The postcode to search for.</param>
