@@ -130,17 +130,17 @@ public sealed class CollectorPreviewTests
 	/// </summary>
 	private sealed class PreviewCollector : ICollector
 	{
-		public static string Name => "Preview Collector";
+		public string Name { get; } = "Preview Collector";
 
-		public static Uri WebsiteUrl => new("https://www.example.gov.uk/");
+		public Uri WebsiteUrl { get; } = new("https://www.example.gov.uk/");
 
-		public static string GovUkId => "preview-collector";
+		public string GovUkId { get; } = "preview-collector";
 
-		public static Uri GovUkUrl => new("https://www.gov.uk/rubbish-collection-day/preview-collector");
+		public Uri GovUkUrl { get; } = new("https://www.gov.uk/rubbish-collection-day/preview-collector");
 
-		public static int Version => 1;
+		public int Version { get; } = 1;
 
-		public static DateOnly? PreviewUntil => new(2027, 3, 31);
+		public DateOnly? PreviewUntil { get; } = new(2027, 3, 31);
 
 		public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse) => throw new NotImplementedException();
 
