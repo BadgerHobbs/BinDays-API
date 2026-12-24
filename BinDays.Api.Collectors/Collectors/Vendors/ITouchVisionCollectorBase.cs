@@ -1,5 +1,6 @@
 namespace BinDays.Api.Collectors.Collectors.Vendors;
 
+using BinDays.Api.Collectors.Exceptions;
 using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
@@ -82,6 +83,13 @@ internal abstract class ITouchVisionCollectorBase : GovUkCollectorBase
 			using var jsonDoc = JsonDocument.Parse(decryptedJson);
 
 			var adressElements = jsonDoc.RootElement.GetProperty("ADDRESS");
+
+			// The 'ADDRESS' field is 'null' rather than an empty array when the postcode has no addresses.
+			if (adressElements.ValueKind == JsonValueKind.Null)
+			{
+				throw new AddressesNotFoundException(GovUkId, postcode);
+			}
+
 			var addresses = new List<Address>();
 
 			foreach (var addressElement in adressElements.EnumerateArray())
