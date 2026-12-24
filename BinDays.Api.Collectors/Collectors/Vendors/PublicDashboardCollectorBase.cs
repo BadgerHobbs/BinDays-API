@@ -27,6 +27,7 @@ internal abstract partial class PublicDashboardCollectorBase : GovUkCollectorBas
 	/// <remarks>
 	/// Each key is a subject from the collection calendar (e.g. "Rubbish"), followed by the kind of container:
 	/// "Standard", "Communal" (shared by flats), or "Alternative" (a bag, sack or box, for homes without wheeled bins).
+	/// The collection's description (e.g. "Empty Waste 1100L") comes after that, for councils where the bins depend on it.
 	/// </remarks>
 	protected abstract IReadOnlyCollection<Bin> BinTypes { get; }
 
@@ -146,8 +147,8 @@ internal abstract partial class PublicDashboardCollectorBase : GovUkCollectorBas
 		else if (clientSideResponse.RequestId == 1)
 		{
 			// The calendar is also empty when no premises is selected, which must not look like an
-			// address without collections
-			if (!clientSideResponse.Content.Contains($"name=\"UPRN\" value=\"{address.Uid}\"", StringComparison.Ordinal))
+			// address without collections. The drop-down list's value is the selected premises (e.g. "10010718591.0").
+			if (!clientSideResponse.Content.Contains($"\"value\": {address.Uid}.0,", StringComparison.Ordinal))
 			{
 				throw new InvalidOperationException("The premises is not selected on the dashboard.");
 			}
