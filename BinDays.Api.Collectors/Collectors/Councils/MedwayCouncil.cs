@@ -25,13 +25,13 @@ internal sealed class MedwayCouncil : GovUkCollectorBase, ICollector
 	public DateOnly? PreviewUntil => new(2027, 3, 31);
 
 	/// <summary>
-	/// The list of bin types for this collector.
+	/// The list of bin types for houses.
 	/// </summary>
 	/// <remarks>
 	/// All services are collected weekly on the same day, and the council only gives a single next collection date,
 	/// so every bin type is returned for that date and no keys are matched.
 	/// </remarks>
-	private readonly IReadOnlyCollection<Bin> _binTypes =
+	private readonly IReadOnlyCollection<Bin> _houseBinTypes =
 	[
 		new()
 		{
@@ -61,6 +61,37 @@ internal sealed class MedwayCouncil : GovUkCollectorBase, ICollector
 			Keys = [],
 		},
 	];
+
+	/// <summary>
+	/// The list of bin types for flats, which put all of their recycling together and have no garden waste collection.
+	/// </summary>
+	private readonly IReadOnlyCollection<Bin> _flatBinTypes =
+	[
+		new()
+		{
+			Name = "General Waste",
+			Colour = BinColour.Black,
+			Keys = [],
+			Type = BinType.Bag,
+		},
+		new()
+		{
+			Name = "Mixed Recycling",
+			Colour = BinColour.Blue,
+			Keys = [],
+		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Brown,
+			Keys = [],
+		},
+	];
+
+	/// <summary>
+	/// The council's classification code for a flat.
+	/// </summary>
+	private const string _flatClassificationCode = "RD06";
 
 	/// <summary>
 	/// The base URL for the council's API.
@@ -107,11 +138,15 @@ internal sealed class MedwayCouncil : GovUkCollectorBase, ICollector
 			var addresses = new List<Address>();
 			foreach (var result in jsonDoc.RootElement.EnumerateArray())
 			{
+				var uprn = result.GetProperty("uprn").GetInt64();
+				var classificationCode = result.GetProperty("classification").GetProperty("code").GetString()!;
+
 				var address = new Address
 				{
 					Property = result.GetProperty("addressText").GetString()!.Trim(),
 					Postcode = postcode,
-					Uid = result.GetProperty("uprn").GetInt64().ToString(),
+					// Uid format: "uprn;classificationCode"
+					Uid = $"{uprn};{classificationCode}",
 				};
 
 				addresses.Add(address);
@@ -132,13 +167,18 @@ internal sealed class MedwayCouncil : GovUkCollectorBase, ICollector
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
+		// Uid format: "uprn;classificationCode"
+		var uidParts = address.Uid!.Split(';');
+		var uprn = uidParts[0];
+		var classificationCode = uidParts[1];
+
 		// Prepare client-side request for getting bin days
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{_apiUrl}/waste/getwasteday/{address.Uid}",
+				Url = $"{_apiUrl}/waste/getwasteday/{uprn}",
 				Method = "GET",
 			};
 
@@ -159,7 +199,7 @@ internal sealed class MedwayCouncil : GovUkCollectorBase, ICollector
 			{
 				Date = DateOnly.FromDateTime(nextCollection.Date),
 				Address = address,
-				Bins = _binTypes,
+				Bins = classificationCode == _flatClassificationCode ? _flatBinTypes : _houseBinTypes,
 			};
 
 			var getBinDaysResponse = new GetBinDaysResponse
