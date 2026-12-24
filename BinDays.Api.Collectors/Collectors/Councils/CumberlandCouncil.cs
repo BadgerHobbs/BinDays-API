@@ -25,12 +25,18 @@ internal sealed partial class CumberlandCouncil : GovUkCollectorBase, ICollector
 	/// <inheritdoc/>
 	public DateOnly? PreviewUntil => new(2027, 3, 31);
 
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
+
 	/// <summary>
 	/// The list of bin types for this collector.
 	/// </summary>
 	/// <remarks>
 	/// The services and containers differ between the areas of the former district councils. "Recycling" is only used
-	/// in the Carlisle area, where it covers two bags and a box. Glass, cans and plastics go in a green bin or black box
+	/// in the Carlisle area, where it covers two green bags and a green box. Glass, cans and plastics go in a green bin or black box
 	/// in the Allerdale area and a red-lidded bin in the Copeland area, so no single colour is right for them.
 	/// </remarks>
 	private readonly IReadOnlyCollection<Bin> _binTypes =
@@ -51,14 +57,14 @@ internal sealed partial class CumberlandCouncil : GovUkCollectorBase, ICollector
 		new()
 		{
 			Name = "Plastics & Cartons Recycling",
-			Colour = BinColour.Any,
+			Colour = BinColour.Green,
 			Keys = [ "Recycling" ],
 			Type = BinType.Bag,
 		},
 		new()
 		{
 			Name = "Glass & Cans Recycling",
-			Colour = BinColour.Any,
+			Colour = BinColour.Green,
 			Keys = [ "Recycling" ],
 			Type = BinType.Box,
 		},
