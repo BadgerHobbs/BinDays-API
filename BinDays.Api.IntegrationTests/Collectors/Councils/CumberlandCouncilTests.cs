@@ -21,6 +21,7 @@ public class CumberlandCouncilTests
 	[Theory]
 	[InlineData("CA2 4AG")]
 	[InlineData("CA2 4AG", "34604", 1)]
+	[InlineData("CA22 2AX", "87476", 1)]
 	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
