@@ -1,6 +1,7 @@
 namespace BinDays.Api.Collectors.Collectors.Councils;
 
 using BinDays.Api.Collectors.Collectors.Vendors;
+using BinDays.Api.Collectors.Models;
 using System;
 
 /// <summary>
@@ -16,4 +17,10 @@ internal sealed class SouthCambridgeshireDistrictCouncil : GreaterCambridgeColle
 
 	/// <inheritdoc/>
 	public override string GovUkId => "south-cambridgeshire";
+
+	/// <inheritdoc/>
+	public BankHolidayChanges BankHolidayChanges => BankHolidayChanges.InCouncilData;
+
+	/// <inheritdoc/>
+	public int? BankHolidayChangesConfirmedFor => 2026;
 }
