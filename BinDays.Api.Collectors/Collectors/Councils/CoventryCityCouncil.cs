@@ -73,8 +73,18 @@ internal sealed class CoventryCityCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var getAddressesResponse = new GetAddressesResponse
 			{
@@ -84,7 +94,7 @@ internal sealed class CoventryCityCouncil : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var rawAddresses = GetRows(clientSideResponse.Content);
 
@@ -135,8 +145,18 @@ internal sealed class CoventryCityCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
@@ -146,7 +166,7 @@ internal sealed class CoventryCityCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			// The bin days are a single row, with a column for the next collection date of each service
 			var rawBinDays = GetRows(clientSideResponse.Content)[0];
@@ -195,7 +215,7 @@ internal sealed class CoventryCityCouncil : GovUkCollectorBase, ICollector
 		var clientSideRequest = new ClientSideRequest
 		{
 			RequestId = 1,
-			Url = $"{_baseUrl}/authapi/isauthenticated",
+			Url = $"{_baseUrl}/service/find_my_bin_day",
 			Method = "GET",
 		};
 
@@ -203,13 +223,11 @@ internal sealed class CoventryCityCouncil : GovUkCollectorBase, ICollector
 	}
 
 	/// <summary>
-	/// Creates the client-side request for a lookup with a single form value, using the session from the session response.
+	/// Creates the client-side request for a lookup with a single form value, using the session and token from the lookup token response.
 	/// </summary>
 	private static ClientSideRequest CreateLookupRequest(ClientSideResponse clientSideResponse, string lookupId, string field, string value)
 	{
-		using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
-		var sessionId = jsonDoc.RootElement.GetProperty("auth-session").GetString()!;
-		var cookie = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
+		var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 		var requestBody = $$"""
 		{
@@ -223,14 +241,14 @@ internal sealed class CoventryCityCouncil : GovUkCollectorBase, ICollector
 
 		var clientSideRequest = new ClientSideRequest
 		{
-			RequestId = 2,
-			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&sid={sessionId}",
+			RequestId = 3,
+			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&lookupContextToken={lookupToken}",
 			Method = "POST",
 			Headers = new()
 			{
 				{ "user-agent", Constants.UserAgent },
 				{ "content-type", Constants.ApplicationJson },
-				{ "cookie", cookie },
+				{ "cookie", cookies },
 			},
 			Body = requestBody,
 		};

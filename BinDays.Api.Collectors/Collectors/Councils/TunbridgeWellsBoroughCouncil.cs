@@ -6,12 +6,11 @@ using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Tunbridge Wells Borough Council.
 /// </summary>
-internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase, ICollector
+internal sealed class TunbridgeWellsBoroughCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Tunbridge Wells Borough Council";
@@ -92,12 +91,6 @@ internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase,
 	/// </summary>
 	private const string _stageId = "AF-Stage-88caf66c-378f-4082-ad1d-07b7a850af38";
 
-	/// <summary>
-	/// Regex to extract the session identifier (sid) from HTML.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -118,11 +111,20 @@ internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase,
 
 			return getAddressesResponse;
 		}
-		// Process addresses from response
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://tunbridgewells-self.achieveservice.com", clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Process addresses from response
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = JsonSerializer.Serialize(new
 			{
@@ -148,8 +150,8 @@ internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase,
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"https://tunbridgewells-self.achieveservice.com/apibroker/runLookup?id=11c66af5fbe94&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sessionId}",
+				RequestId = 3,
+				Url = $"https://tunbridgewells-self.achieveservice.com/apibroker/runLookup?id=11c66af5fbe94&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -167,7 +169,7 @@ internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase,
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rows = jsonDoc.RootElement
@@ -223,11 +225,20 @@ internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase,
 
 			return getBinDaysResponse;
 		}
-		// Process bin days from response
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://tunbridgewells-self.achieveservice.com", clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Process bin days from response
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = JsonSerializer.Serialize(new
 			{
@@ -259,8 +270,8 @@ internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase,
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"https://tunbridgewells-self.achieveservice.com/apibroker/runLookup?id=6314720683f30&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sessionId}",
+				RequestId = 3,
+				Url = $"https://tunbridgewells-self.achieveservice.com/apibroker/runLookup?id=6314720683f30&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -278,7 +289,7 @@ internal sealed partial class TunbridgeWellsBoroughCouncil : GovUkCollectorBase,
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rows = jsonDoc.RootElement

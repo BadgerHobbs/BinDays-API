@@ -82,11 +82,20 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for address lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for address lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -100,8 +109,8 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=6058a5f55dc2e",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=6058a5f55dc2e&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -120,7 +129,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var rows = ParseLookupRows(clientSideResponse.Content);
 
@@ -158,7 +167,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{_baseUrl}/authapi/isauthenticated",
+				Url = $"{_baseUrl}/service/Check_your_Bin_Day",
 				Method = "GET",
 			};
 
@@ -169,14 +178,22 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for collection route lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
 
-			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
-			var sid = jsonDoc.RootElement.GetProperty("auth-session").GetString()!;
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for collection route lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
+
+			var sid = clientSideResponse.Options.Metadata["sid"];
 
 			var requestBody = $$"""
 			{
@@ -190,8 +207,8 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=6023d37e037c3",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=6023d37e037c3&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -206,6 +223,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 					{
 						{ "cookie", cookies },
 						{ "sid", sid },
+						{ "lookupToken", lookupToken },
 					},
 				},
 			};
@@ -218,7 +236,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for black bin week lookup
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var metadata = clientSideResponse.Options.Metadata;
 			var rows = ParseLookupRows(clientSideResponse.Content);
@@ -245,10 +263,11 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 			var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Europe/London"));
 			var date = today.AddDays(((int)collectionDay - (int)today.DayOfWeek + 7) % 7);
 
-			var clientSideRequest = CreateWeekLookupRequest(3, "6023d2785d11f", metadata["cookie"], route, date, new()
+			var clientSideRequest = CreateWeekLookupRequest(4, "6023d2785d11f", metadata["cookie"], route, date, new()
 			{
 				{ "cookie", metadata["cookie"] },
 				{ "sid", metadata["sid"] },
+				{ "lookupToken", metadata["lookupToken"] },
 				{ "route", route },
 				{ "date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
 			});
@@ -261,16 +280,17 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for burgundy and green bin week lookup
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			var metadata = clientSideResponse.Options.Metadata;
 			var date = DateUtilities.ParseDateExact(metadata["date"], "yyyy-MM-dd");
 			var blackWeek = ParseLookupRows(clientSideResponse.Content).Count > 0;
 
-			var clientSideRequest = CreateWeekLookupRequest(4, "6023d2c7f3795", metadata["cookie"], metadata["route"], date, new()
+			var clientSideRequest = CreateWeekLookupRequest(5, "6023d2c7f3795", metadata["cookie"], metadata["route"], date, new()
 			{
 				{ "cookie", metadata["cookie"] },
 				{ "sid", metadata["sid"] },
+				{ "lookupToken", metadata["lookupToken"] },
 				{ "date", metadata["date"] },
 				{ "blackWeek", blackWeek.ToString() },
 			});
@@ -283,7 +303,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for the form definition, which holds the green bin winter suspension dates
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 5)
 		{
 			var metadata = clientSideResponse.Options.Metadata;
 			var blackWeek = bool.Parse(metadata["blackWeek"]);
@@ -297,7 +317,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 5,
+				RequestId = 6,
 				Url = $"{_baseUrl}/api/get-document/json?uri=sandbox-publish://AF-Process-d058fcb0-ae09-4b98-a33a-4f74ccd078a8/AF-Stage-bbf14e7c-f21b-45de-b793-72fd5988f34d/definition.json&sid={metadata["sid"]}",
 				Method = "GET",
 				Headers = new()
@@ -323,7 +343,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 5)
+		else if (clientSideResponse.RequestId == 6)
 		{
 			var metadata = clientSideResponse.Options.Metadata;
 			var date = DateUtilities.ParseDateExact(metadata["date"], "yyyy-MM-dd");
@@ -411,7 +431,7 @@ internal sealed class BolsoverDistrictCouncil : GovUkCollectorBase, ICollector
 		var clientSideRequest = new ClientSideRequest
 		{
 			RequestId = requestId,
-			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}",
+			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&lookupContextToken={metadata["lookupToken"]}",
 			Method = "POST",
 			Headers = new()
 			{

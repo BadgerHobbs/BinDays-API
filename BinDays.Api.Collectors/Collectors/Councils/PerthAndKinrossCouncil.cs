@@ -64,12 +64,6 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 	private const string _sessionUrl = $"{_baseUrl}/en/AchieveForms/?form_uri=sandbox-publish://AF-Process-de9223b1-a7c6-408f-aaa3-aee33fd7f7fa/AF-Stage-9fa33e2e-4c1b-4963-babf-4348ab8154bc/definition.json&consentMessage=yes";
 
 	/// <summary>
-	/// Regex to extract the session ID from the form page content.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sid>[a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
-	/// <summary>
 	/// Regex to extract date and type entries from the DatesForCalendarCreation field.
 	/// </summary>
 	[GeneratedRegex(@"\{ date: '(?<date>[^']+)', type: '(?<type>[^']+)'\}")]
@@ -95,12 +89,20 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sid"].Value;
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -116,8 +118,8 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=5876a68c6c9f0&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=5876a68c6c9f0&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -136,7 +138,7 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDocument.RootElement
@@ -197,12 +199,21 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sid"].Value;
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
+
 			var uid = address.Uid!;
 
 			var requestBody = $$"""
@@ -219,8 +230,8 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=673dc0e5e5bd0&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=673dc0e5e5bd0&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -239,7 +250,7 @@ internal sealed partial class PerthAndKinrossCouncil : GovUkCollectorBase, IColl
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDocument.RootElement

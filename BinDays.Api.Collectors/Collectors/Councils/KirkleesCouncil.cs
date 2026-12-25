@@ -7,12 +7,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Kirklees Council.
 /// </summary>
-internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
+internal sealed class KirkleesCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Kirklees Council";
@@ -57,12 +56,6 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 	/// </summary>
 	private const int _dateRangeDays = 28;
 
-	/// <summary>
-	/// Regex to extract the session ID (sid) from HTML content.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sid>[a-f0-9]+)")]
-	private static partial Regex SidRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -83,13 +76,20 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Process addresses from response
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookies = clientSideResponse.Headers["set-cookie"];
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookies);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
 
-			var sid = SidRegex().Match(clientSideResponse.Content).Groups["sid"].Value;
+			return getAddressesResponse;
+		}
+		// Process addresses from response
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -108,8 +108,8 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = BuildApiBrokerUrl("58049013ca4c9", sid),
+				RequestId = 3,
+				Url = BuildApiBrokerUrl("58049013ca4c9", lookupToken),
 				Method = "POST",
 				Headers = new()
 				{
@@ -128,7 +128,7 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Map addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var responseJson = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = responseJson.RootElement
@@ -202,13 +202,20 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Prepare property details request
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookies = clientSideResponse.Headers["set-cookie"];
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookies);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
 
-			var sid = SidRegex().Match(clientSideResponse.Content).Groups["sid"].Value;
+			return getBinDaysResponse;
+		}
+		// Prepare property details request
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var searchFormValues = BuildSearchFormValues(address);
 
@@ -225,8 +232,8 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = BuildApiBrokerUrl("659c2c2386104", sid),
+				RequestId = 3,
+				Url = BuildApiBrokerUrl("659c2c2386104", lookupToken),
 				Method = "POST",
 				Headers = new()
 				{
@@ -239,7 +246,7 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 				{
 					Metadata =
 					{
-						{ "sid", sid },
+						{ "lookupToken", lookupToken },
 						{ "cookies", requestCookies },
 						{ "fromDate", fromDate },
 						{ "toDate", toDate },
@@ -255,9 +262,9 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process property details and request bin list
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
-			var sid = clientSideResponse.Options.Metadata["sid"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 			var cookies = clientSideResponse.Options.Metadata["cookies"];
 			var fromDate = clientSideResponse.Options.Metadata["fromDate"];
 			var toDate = clientSideResponse.Options.Metadata["toDate"];
@@ -278,8 +285,8 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 3,
-				Url = BuildApiBrokerUrl("65e08e60b299d", sid),
+				RequestId = 4,
+				Url = BuildApiBrokerUrl("65e08e60b299d", lookupToken),
 				Method = "POST",
 				Headers = new()
 				{
@@ -292,7 +299,7 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 				{
 					Metadata =
 					{
-						{ "sid", sid },
+						{ "lookupToken", lookupToken },
 						{ "cookies", cookies },
 						{ "fromDate", fromDate },
 						{ "toDate", toDate },
@@ -308,7 +315,7 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin list and prepare schedule requests
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var responseJson = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = responseJson.RootElement
@@ -355,12 +362,12 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 			var nextRequest = BuildScheduleRequest(
 				address,
 				bins[0],
-				clientSideResponse.Options.Metadata["sid"],
+				clientSideResponse.Options.Metadata["lookupToken"],
 				clientSideResponse.Options.Metadata["cookies"],
 				clientSideResponse.Options.Metadata["fromDate"],
 				clientSideResponse.Options.Metadata["toDate"],
 				binData,
-				4,
+				5,
 				clientSideResponse.Options
 			);
 
@@ -372,7 +379,7 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process schedule responses
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 5)
 		{
 			var bins = JsonSerializer.Deserialize<List<BinInfo>>(clientSideResponse.Options.Metadata["bins"]!)!;
 			var binIndex = int.Parse(clientSideResponse.Options.Metadata["binIndex"], CultureInfo.InvariantCulture);
@@ -417,12 +424,12 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 				var nextRequest = BuildScheduleRequest(
 					address,
 					bins[nextIndex],
-					clientSideResponse.Options.Metadata["sid"],
+					clientSideResponse.Options.Metadata["lookupToken"],
 					clientSideResponse.Options.Metadata["cookies"],
 					clientSideResponse.Options.Metadata["fromDate"],
 					clientSideResponse.Options.Metadata["toDate"],
 					clientSideResponse.Options.Metadata["binData"],
-					4,
+					5,
 					clientSideResponse.Options
 				);
 
@@ -468,7 +475,7 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 	private static ClientSideRequest BuildScheduleRequest(
 		Address address,
 		BinInfo bin,
-		string sid,
+		string lookupToken,
 		string cookies,
 		string fromDate,
 		string toDate,
@@ -497,7 +504,7 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 		var clientSideRequest = new ClientSideRequest
 		{
 			RequestId = requestId,
-			Url = BuildApiBrokerUrl("692431ec1ec18", sid),
+			Url = BuildApiBrokerUrl("692431ec1ec18", lookupToken),
 			Method = "POST",
 			Headers = new()
 			{
@@ -536,12 +543,12 @@ internal sealed partial class KirkleesCouncil : GovUkCollectorBase, ICollector
 	}
 
 	/// <summary>
-	/// Builds the API broker URL for a given lookup ID and session.
+	/// Builds the API broker URL for a given lookup ID and token.
 	/// </summary>
-	private static string BuildApiBrokerUrl(string lookupId, string sid)
+	private static string BuildApiBrokerUrl(string lookupId, string lookupToken)
 	{
 		var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-		return $"{_baseUrl}/apibroker/runLookup?id={lookupId}&_={timestamp}&sid={sid}";
+		return $"{_baseUrl}/apibroker/runLookup?id={lookupId}&_={timestamp}&lookupContextToken={lookupToken}";
 	}
 
 	/// <summary>

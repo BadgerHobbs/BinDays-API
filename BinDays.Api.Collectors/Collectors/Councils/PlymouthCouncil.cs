@@ -7,13 +7,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 /// <summary>
 /// Collector implementation for Plymouth Council.
 /// </summary>
-internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
+internal sealed class PlymouthCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Plymouth Council";
@@ -54,16 +53,10 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 		},
 	];
 
-	/// <summary>
-	/// Regex to extract the session ID (sid) from HTML content.
-	/// </summary>
-	[GeneratedRegex(@"sid=([a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
-		// Step 1: Get Session ID
+		// Step 1: Get form
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
@@ -80,15 +73,20 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Step 2: Get Addresses using Session ID and Postcode
+		// Step 2: Get lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			// Get set-cookies from response
-			var setCookies = clientSideResponse.Headers["set-cookie"];
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookies);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://plymouth-self.achieveservice.com", clientSideResponse),
+			};
 
-			// Extract Session ID from Step 1 response content
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups[1].Value;
+			return getAddressesResponse;
+		}
+		// Step 3: Get Addresses using lookup token and Postcode
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			// Prepare request body as a JSON string
 			var requestBodyObject = new
@@ -114,7 +112,7 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 			};
 			var requestBody = JsonSerializer.Serialize(requestBodyObject);
 
-			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=560d5266e930f&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sessionId}";
+			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=560d5266e930f&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}";
 
 			var requestHeaders = new Dictionary<string, string> {
 				{"content-type", Constants.ApplicationJson},
@@ -123,7 +121,7 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
+				RequestId = 3,
 				Url = requestUrl,
 				Method = "POST",
 				Headers = requestHeaders,
@@ -137,8 +135,8 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Step 3: Process Addresses from Response
-		else if (clientSideResponse.RequestId == 2)
+		// Step 4: Process Addresses from Response
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var xmlData = JsonDocument.Parse(clientSideResponse.Content).RootElement
 				.GetProperty("data").GetString()!;
@@ -176,7 +174,7 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Step 1: Get Session ID (same as GetAddresses Step 1)
+		// Step 1: Get form (same as GetAddresses Step 1)
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
@@ -193,12 +191,20 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Step 2: Get Collective API key using Session ID
+		// Step 2: Get lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookies = clientSideResponse.Headers["set-cookie"];
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookies);
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups[1].Value;
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://plymouth-self.achieveservice.com", clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Step 3: Get Collective API key using lookup token
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 				{
@@ -212,11 +218,11 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 				}
 				""";
 
-			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=6936e38f6d376&repeat_against=&noRetry=true&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sessionId}";
+			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=6936e38f6d376&repeat_against=&noRetry=true&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}";
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
+				RequestId = 3,
 				Url = requestUrl,
 				Method = "POST",
 				Headers = new()
@@ -229,7 +235,7 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 				{
 					Metadata =
 					{
-						{ "sessionId", sessionId },
+						{ "lookupToken", lookupToken },
 						{ "cookie", requestCookies },
 					},
 				},
@@ -242,15 +248,15 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Step 3: Get related UPRN using Collective API key
-		else if (clientSideResponse.RequestId == 2)
+		// Step 4: Get related UPRN using Collective API key
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var responseJson = JsonDocument.Parse(clientSideResponse.Content).RootElement;
 			var collectiveKey = responseJson
 				.GetProperty("integration").GetProperty("transformed").GetProperty("rows_data")
 				.GetProperty("0").GetProperty("collectiveKey").GetString()!;
 
-			var sessionId = clientSideResponse.Options.Metadata["sessionId"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 			var requestCookies = clientSideResponse.Options.Metadata["cookie"];
 
 			var requestBody = $$"""
@@ -268,11 +274,11 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 				}
 				""";
 
-			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=69f05bb2ad2d6&repeat_against=&noRetry=true&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sessionId}";
+			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=69f05bb2ad2d6&repeat_against=&noRetry=true&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}";
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 3,
+				RequestId = 4,
 				Url = requestUrl,
 				Method = "POST",
 				Headers = new()
@@ -285,7 +291,7 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 				{
 					Metadata =
 					{
-						{ "sessionId", sessionId },
+						{ "lookupToken", lookupToken },
 						{ "cookie", requestCookies },
 						{ "collectiveKey", collectiveKey },
 					},
@@ -299,8 +305,8 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Step 4: Get collection jobs using related UPRN and Collective API key
-		else if (clientSideResponse.RequestId == 3)
+		// Step 5: Get collection jobs using related UPRN and Collective API key
+		else if (clientSideResponse.RequestId == 4)
 		{
 			var responseJson = JsonDocument.Parse(clientSideResponse.Content).RootElement;
 			var rowsData = responseJson
@@ -316,7 +322,7 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 				}
 			}
 
-			var sessionId = clientSideResponse.Options.Metadata["sessionId"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 			var requestCookies = clientSideResponse.Options.Metadata["cookie"];
 			var collectiveKey = clientSideResponse.Options.Metadata["collectiveKey"];
 
@@ -344,11 +350,11 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 				}
 				""";
 
-			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=698b9c49a3c13&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sessionId}";
+			var requestUrl = $"https://plymouth-self.achieveservice.com/apibroker/runLookup?id=698b9c49a3c13&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}";
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 4,
+				RequestId = 5,
 				Url = requestUrl,
 				Method = "POST",
 				Headers = new()
@@ -366,8 +372,8 @@ internal sealed partial class PlymouthCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Step 5: Process collection jobs from response
-		else if (clientSideResponse.RequestId == 4)
+		// Step 6: Process collection jobs from response
+		else if (clientSideResponse.RequestId == 5)
 		{
 			var responseJson = JsonDocument.Parse(clientSideResponse.Content).RootElement;
 			var rawBinDays = responseJson.GetProperty("integration").GetProperty("transformed").GetProperty("rows_data");

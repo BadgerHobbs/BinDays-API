@@ -91,8 +91,18 @@ internal sealed class ComhairleNanEileanSiar : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var getAddressesResponse = new GetAddressesResponse
 			{
@@ -102,7 +112,7 @@ internal sealed class ComhairleNanEileanSiar : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var rawAddresses = GetRows(clientSideResponse.Content);
 
@@ -145,8 +155,18 @@ internal sealed class ComhairleNanEileanSiar : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
@@ -156,7 +176,7 @@ internal sealed class ComhairleNanEileanSiar : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var rawBinDays = GetRows(clientSideResponse.Content);
 
@@ -199,7 +219,7 @@ internal sealed class ComhairleNanEileanSiar : GovUkCollectorBase, ICollector
 		var clientSideRequest = new ClientSideRequest
 		{
 			RequestId = 1,
-			Url = $"{_baseUrl}/authapi/isauthenticated",
+			Url = $"{_baseUrl}/AchieveForms/?mode=fill&consentMessage=yes&form_uri=sandbox-publish://AF-Process-9cc5cb48-9f2d-46f2-8211-625fda65f8ca/AF-Stage-7ca3fc8d-3165-43f5-b620-b63006335e34/definition.json&process=1&process_uri=sandbox-processes://AF-Process-9cc5cb48-9f2d-46f2-8211-625fda65f8ca&process_id=AF-Process-9cc5cb48-9f2d-46f2-8211-625fda65f8ca",
 			Method = "GET",
 		};
 
@@ -207,13 +227,11 @@ internal sealed class ComhairleNanEileanSiar : GovUkCollectorBase, ICollector
 	}
 
 	/// <summary>
-	/// Creates the client-side request for a lookup with a single form value, using the session from the session response.
+	/// Creates the client-side request for a lookup with a single form value, using the session and token from the lookup token response.
 	/// </summary>
 	private static ClientSideRequest CreateLookupRequest(ClientSideResponse clientSideResponse, string lookupId, string field, string value)
 	{
-		using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
-		var sessionId = jsonDoc.RootElement.GetProperty("auth-session").GetString()!;
-		var cookie = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
+		var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 		var requestBody = $$"""
 		{
@@ -227,14 +245,14 @@ internal sealed class ComhairleNanEileanSiar : GovUkCollectorBase, ICollector
 
 		var clientSideRequest = new ClientSideRequest
 		{
-			RequestId = 2,
-			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&sid={sessionId}",
+			RequestId = 3,
+			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&lookupContextToken={lookupToken}",
 			Method = "POST",
 			Headers = new()
 			{
 				{ "user-agent", Constants.UserAgent },
 				{ "content-type", Constants.ApplicationJson },
-				{ "cookie", cookie },
+				{ "cookie", cookies },
 			},
 			Body = requestBody,
 		};

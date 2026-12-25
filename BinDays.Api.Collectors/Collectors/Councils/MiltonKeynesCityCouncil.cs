@@ -68,7 +68,7 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{_baseUrl}/en/service/Waste_Collection_Round_Checker",
+				Url = $"{_baseUrl}/en/service/Waste_Collection_Round_Checker?noLoginPrompt=1",
 				Method = "GET",
 			};
 
@@ -79,11 +79,20 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for address lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for address lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -97,8 +106,8 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=56a1f135c2a43",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=56a1f135c2a43&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -117,7 +126,7 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -161,7 +170,7 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{_baseUrl}/en/service/Waste_Collection_Round_Checker",
+				Url = $"{_baseUrl}/en/service/Waste_Collection_Round_Checker?noLoginPrompt=1",
 				Method = "GET",
 			};
 
@@ -172,11 +181,20 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for bin days lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for bin days lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -190,8 +208,8 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=64d9feda3a507",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=64d9feda3a507&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -210,7 +228,7 @@ internal sealed class MiltonKeynesCityCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;

@@ -78,12 +78,6 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 	private const string _formUri = $"sandbox-publish://{_processId}/AF-Stage-15741955-491e-4cc5-97c2-82c09dfbc5c6/definition.json";
 
 	/// <summary>
-	/// Regex to extract the session identifier (sid) from HTML.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
-	/// <summary>
 	/// Regex to extract the bin name and collection date from the entries HTML fragment.
 	/// The closing <c>&lt;/tr&gt;</c> between the name and date rows is optional, as the council has served both forms.
 	/// </summary>
@@ -105,10 +99,20 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (sessionId, cookies) = ExtractSessionData(clientSideResponse);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -122,8 +126,8 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=69b7cf48e09e0&app_name=AF-Renderer::Self&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=69b7cf48e09e0&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -142,7 +146,7 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -194,10 +198,20 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (sessionId, cookies) = ExtractSessionData(clientSideResponse);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var today = DateTime.Today;
 			var fromDate = today.ToString("yyyy-MM-dd");
@@ -217,8 +231,8 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=69372c3785443&app_name=AF-Renderer::Self&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=69372c3785443&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -237,7 +251,7 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -294,18 +308,5 @@ internal sealed partial class CityOfLincolnCouncil : GovUkCollectorBase, ICollec
 		};
 
 		return clientSideRequest;
-	}
-
-	/// <summary>
-	/// Extracts the session identifier and cookies from the client-side response.
-	/// </summary>
-	private static (string SessionId, string Cookies) ExtractSessionData(ClientSideResponse clientSideResponse)
-	{
-		var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-		var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-
-		var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
-
-		return (sessionId, cookies);
 	}
 }

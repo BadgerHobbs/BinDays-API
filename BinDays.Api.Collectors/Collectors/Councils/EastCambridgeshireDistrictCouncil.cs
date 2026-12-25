@@ -118,19 +118,30 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 				},
 			};
 		}
-		// Prepare auth lookup request, stashing cookies in metadata
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://eastcambs-self.achieveservice.com", clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare auth lookup request, stashing cookies in metadata
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 			return new GetAddressesResponse
 			{
-				NextClientSideRequest = BuildAuthLookupRequest(cookies),
+				NextClientSideRequest = BuildAuthLookupRequest(cookies, lookupToken),
 			};
 		}
 		// Prepare address lookup request using stashed cookies
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var cookies = clientSideResponse.Options.Metadata["cookie"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 
 			var requestBody = $$"""
 			{
@@ -149,8 +160,8 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 			{
 				NextClientSideRequest = new ClientSideRequest
 				{
-					RequestId = 3,
-					Url = "https://eastcambs-self.achieveservice.com/apibroker/runLookup?id=54915cbced788",
+					RequestId = 4,
+					Url = $"https://eastcambs-self.achieveservice.com/apibroker/runLookup?id=54915cbced788&lookupContextToken={lookupToken}",
 					Method = "POST",
 					Headers = new()
 					{
@@ -163,7 +174,7 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 			};
 		}
 		// Parse addresses from XML embedded in JSON response
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -206,22 +217,33 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 				},
 			};
 		}
-		// Prepare auth lookup request, stashing cookies in metadata
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://eastcambs-self.achieveservice.com", clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare auth lookup request, stashing cookies in metadata
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 			return new GetBinDaysResponse
 			{
-				NextClientSideRequest = BuildAuthLookupRequest(cookies),
+				NextClientSideRequest = BuildAuthLookupRequest(cookies, lookupToken),
 			};
 		}
 		// Prepare bin day lookup request using auth token and stashed cookies
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var authDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var authXml = authDoc.RootElement.GetProperty("data").GetString()!;
 			var authToken = AuthTokenRegex().Match(authXml).Groups["token"].Value;
 			var cookies = clientSideResponse.Options.Metadata["cookie"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 
 			var today = DateOnly.FromDateTime(DateTime.Today);
 			var minDate = today.ToString("yyyy-MM-dd");
@@ -247,8 +269,8 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 			{
 				NextClientSideRequest = new ClientSideRequest
 				{
-					RequestId = 3,
-					Url = "https://eastcambs-self.achieveservice.com/apibroker/runLookup?id=6784e74793b68",
+					RequestId = 4,
+					Url = $"https://eastcambs-self.achieveservice.com/apibroker/runLookup?id=6784e74793b68&lookupContextToken={lookupToken}",
 					Method = "POST",
 					Headers = new()
 					{
@@ -261,7 +283,7 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 			};
 		}
 		// Parse bin days from XML embedded in JSON response
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -303,12 +325,12 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 	/// collection dates -- the other returns the unadjusted schedule, which is a day out whenever a
 	/// bank holiday shifts the round. Do not swap it for the other id.
 	/// </remarks>
-	private static ClientSideRequest BuildAuthLookupRequest(string cookies)
+	private static ClientSideRequest BuildAuthLookupRequest(string cookies, string lookupToken)
 	{
 		return new ClientSideRequest
 		{
-			RequestId = 2,
-			Url = "https://eastcambs-self.achieveservice.com/apibroker/runLookup?id=64f7354c7f8a9",
+			RequestId = 3,
+			Url = $"https://eastcambs-self.achieveservice.com/apibroker/runLookup?id=64f7354c7f8a9&lookupContextToken={lookupToken}",
 			Method = "POST",
 			Headers = new()
 			{
@@ -329,6 +351,7 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 				Metadata =
 				{
 					{ "cookie", cookies },
+					{ "lookupToken", lookupToken },
 				},
 			},
 		};

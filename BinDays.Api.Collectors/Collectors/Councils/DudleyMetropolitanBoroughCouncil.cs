@@ -79,11 +79,20 @@ internal sealed class DudleyMetropolitanBoroughCouncil : GovUkCollectorBase, ICo
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -99,8 +108,8 @@ internal sealed class DudleyMetropolitanBoroughCouncil : GovUkCollectorBase, ICo
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=3c9f54d0cf944",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=3c9f54d0cf944&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -119,7 +128,7 @@ internal sealed class DudleyMetropolitanBoroughCouncil : GovUkCollectorBase, ICo
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDoc.RootElement
@@ -169,11 +178,20 @@ internal sealed class DudleyMetropolitanBoroughCouncil : GovUkCollectorBase, ICo
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 			var uid = address.Uid!;
 
 			var requestBody = $$"""
@@ -193,8 +211,8 @@ internal sealed class DudleyMetropolitanBoroughCouncil : GovUkCollectorBase, ICo
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=67d460ed0aba0",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=67d460ed0aba0&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -213,7 +231,7 @@ internal sealed class DudleyMetropolitanBoroughCouncil : GovUkCollectorBase, ICo
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDoc.RootElement
