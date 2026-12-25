@@ -6,12 +6,11 @@ using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Tendring District Council.
 /// </summary>
-internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICollector
+internal sealed class TendringDistrictCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Tendring District Council";
@@ -59,13 +58,7 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 	/// <summary>
 	/// The URL for the Tendring waste collection service page, used to obtain session cookies.
 	/// </summary>
-	private const string _serviceUrl = "https://tendring-self.achieveservice.com/en/service/Rubbish_and_recycling_collection_days";
-
-	/// <summary>
-	/// Regex to extract the session identifier from the service page response.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-zA-Z0-9]+)")]
-	private static partial Regex SessionIdRegex();
+	private const string _serviceUrl = "https://tendring-self.achieveservice.com/en/service/Rubbish_and_recycling_collection_days?noLoginPrompt=1";
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
@@ -87,10 +80,20 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (requestCookies, sessionId) = GetSessionDetails(clientSideResponse);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://tendring-self.achieveservice.com", clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -104,8 +107,8 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"https://tendring-self.achieveservice.com/apibroker/runLookup?id=5bacce91c0d86&sid={sessionId}",
+				RequestId = 3,
+				Url = $"https://tendring-self.achieveservice.com/apibroker/runLookup?id=5bacce91c0d86&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -124,7 +127,7 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDocument.RootElement
@@ -183,10 +186,20 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (requestCookies, sessionId) = GetSessionDetails(clientSideResponse);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://tendring-self.achieveservice.com", clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -200,8 +213,8 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"https://tendring-self.achieveservice.com/apibroker/runLookup?id=6347acbadc425&sid={sessionId}",
+				RequestId = 3,
+				Url = $"https://tendring-self.achieveservice.com/apibroker/runLookup?id=6347acbadc425&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -220,7 +233,7 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDocument.RootElement
@@ -275,19 +288,5 @@ internal sealed partial class TendringDistrictCouncil : GovUkCollectorBase, ICol
 		}
 
 		throw new InvalidOperationException("Invalid client-side request.");
-	}
-
-	/// <summary>
-	/// Extracts the request cookies and session identifier from the service page response.
-	/// </summary>
-	/// <param name="clientSideResponse">The client-side response containing cookies and session content.</param>
-	/// <returns>A tuple containing the request cookies and session identifier.</returns>
-	private static (string RequestCookies, string SessionId) GetSessionDetails(ClientSideResponse clientSideResponse)
-	{
-		var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-		var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-		var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
-
-		return (requestCookies, sessionId);
 	}
 }

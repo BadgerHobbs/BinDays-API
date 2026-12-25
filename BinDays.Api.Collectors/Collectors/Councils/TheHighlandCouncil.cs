@@ -84,11 +84,20 @@ internal sealed class TheHighlandCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for address lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for address lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -104,8 +113,8 @@ internal sealed class TheHighlandCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=5af1c13a31337",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=5af1c13a31337&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -124,7 +133,7 @@ internal sealed class TheHighlandCouncil : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDoc.RootElement
@@ -179,11 +188,20 @@ internal sealed class TheHighlandCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for bin day lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for bin day lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -199,8 +217,8 @@ internal sealed class TheHighlandCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=660d44a698632",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=660d44a698632&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -219,7 +237,7 @@ internal sealed class TheHighlandCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDoc.RootElement

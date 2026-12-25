@@ -23,12 +23,6 @@ internal sealed partial class TorridgeDistrictCouncil : GovUkCollectorBase, ICol
 	public override string GovUkId => "torridge";
 
 	/// <summary>
-	/// Regex to extract the session ID (sid) from HTML content.
-	/// </summary>
-	[GeneratedRegex(@"sid=([a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
-	/// <summary>
 	/// Regex to parse the bin schedule string, e.g. "Refuse: Today then every alternate Mon".
 	/// </summary>
 	[GeneratedRegex(@"^([^:]+):\s*(.*?)\s*then", RegexOptions.IgnoreCase)]
@@ -61,7 +55,7 @@ internal sealed partial class TorridgeDistrictCouncil : GovUkCollectorBase, ICol
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
-		// Step 1: Get Session ID
+		// Step 1: Get form
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
@@ -77,19 +71,26 @@ internal sealed partial class TorridgeDistrictCouncil : GovUkCollectorBase, ICol
 			};
 		}
 
-		// Step 2: Get Addresses using Session ID and Postcode
+		// Step 2: Get lookup token
 		if (clientSideResponse.RequestId == 1)
 		{
-			// Get set-cookies from response
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://torridgedc-self.achieveservice.com", clientSideResponse),
+			};
 
-			// Extract Session ID from Step 1 response content
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups[1].Value;
+			return getAddressesResponse;
+		}
+
+		// Step 3: Get Addresses using lookup token and Postcode
+		if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"https://torridgedc-self.achieveservice.com/apibroker/runLookup?id=5a3aefaf052d9&sid={sessionId}",
+				RequestId = 3,
+				Url = $"https://torridgedc-self.achieveservice.com/apibroker/runLookup?id=5a3aefaf052d9&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -116,8 +117,8 @@ internal sealed partial class TorridgeDistrictCouncil : GovUkCollectorBase, ICol
 			};
 		}
 
-		// Step 3: Process Addresses from Response
-		if (clientSideResponse.RequestId == 2)
+		// Step 4: Process Addresses from Response
+		if (clientSideResponse.RequestId == 3)
 		{
 			// Parse response content as JSON object, failing early if the structure is wrong.
 			var responseJson = JsonDocument.Parse(clientSideResponse.Content).RootElement;
@@ -151,7 +152,7 @@ internal sealed partial class TorridgeDistrictCouncil : GovUkCollectorBase, ICol
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Step 1: Get Session ID
+		// Step 1: Get form
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
@@ -167,19 +168,26 @@ internal sealed partial class TorridgeDistrictCouncil : GovUkCollectorBase, ICol
 			};
 		}
 
-		// Step 2: Get Bin Days using Session ID and UPRN
+		// Step 2: Get lookup token
 		if (clientSideResponse.RequestId == 1)
 		{
-			// Get set-cookies from response
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://torridgedc-self.achieveservice.com", clientSideResponse),
+			};
 
-			// Extract Session ID from Step 1 response content
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups[1].Value;
+			return getBinDaysResponse;
+		}
+
+		// Step 3: Get Bin Days using lookup token and UPRN
+		if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"https://torridgedc-self.achieveservice.com/apibroker/runLookup?id=6583107397653&sid={sessionId}",
+				RequestId = 3,
+				Url = $"https://torridgedc-self.achieveservice.com/apibroker/runLookup?id=6583107397653&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -205,8 +213,8 @@ internal sealed partial class TorridgeDistrictCouncil : GovUkCollectorBase, ICol
 			};
 		}
 
-		// Step 3: Process Bin Days from Response
-		if (clientSideResponse.RequestId == 2)
+		// Step 4: Process Bin Days from Response
+		if (clientSideResponse.RequestId == 3)
 		{
 			// Parse response content as JSON object, failing early if the structure is wrong.
 			var responseJson = JsonDocument.Parse(clientSideResponse.Content).RootElement;

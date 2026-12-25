@@ -7,12 +7,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Epping Forest District Council.
 /// </summary>
-internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, ICollector
+internal sealed class EppingForestDistrictCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Epping Forest District Council";
@@ -65,12 +64,6 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 	/// </summary>
 	private const string _serviceUrl = $"{_baseUrl}/en/AchieveForms/?mode=fill&consentMessage=yes&form_uri=sandbox-publish://AF-Process-4375316a-d4f9-4f86-aefc-48b69a35b908/AF-Stage-ba3fbec7-ab51-488c-8cad-4fb45a53643a/definition.json&process=1&process_uri=sandbox-processes://AF-Process-4375316a-d4f9-4f86-aefc-48b69a35b908&process_id=AF-Process-4375316a-d4f9-4f86-aefc-48b69a35b908&noLoginPrompt=1";
 
-	/// <summary>
-	/// Regex to extract the session identifier from the service page response.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-zA-Z0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -91,10 +84,20 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (requestCookies, sessionId) = GetSessionDetails(clientSideResponse);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -108,8 +111,8 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=603e231fa2367&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=603e231fa2367&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -128,7 +131,7 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDocument.RootElement
@@ -186,10 +189,20 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (requestCookies, sessionId) = GetSessionDetails(clientSideResponse);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -203,8 +216,8 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=6651dfb99a74d&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=6651dfb99a74d&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -223,7 +236,7 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var row = jsonDocument.RootElement
@@ -288,19 +301,5 @@ internal sealed partial class EppingForestDistrictCouncil : GovUkCollectorBase, 
 		}
 
 		throw new InvalidOperationException("Invalid client-side request.");
-	}
-
-	/// <summary>
-	/// Extracts the request cookies and session identifier from the service page response.
-	/// </summary>
-	/// <param name="clientSideResponse">The client-side response containing cookies and session content.</param>
-	/// <returns>A tuple containing the request cookies and session identifier.</returns>
-	private static (string RequestCookies, string SessionId) GetSessionDetails(ClientSideResponse clientSideResponse)
-	{
-		var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-		var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-		var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
-
-		return (requestCookies, sessionId);
 	}
 }

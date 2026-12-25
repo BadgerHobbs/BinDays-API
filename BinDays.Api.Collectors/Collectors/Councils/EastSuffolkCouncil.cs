@@ -7,12 +7,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for East Suffolk Council.
 /// </summary>
-internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollector
+internal sealed class EastSuffolkCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "East Suffolk Council";
@@ -77,12 +76,6 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 	/// </summary>
 	private const string _serviceUrl = "https://my.eastsuffolk.gov.uk/service/Bin_collection_dates_finder";
 
-	/// <summary>
-	/// Regex to extract the session identifier from the HTML response.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-zA-Z0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -94,10 +87,20 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 				NextClientSideRequest = CreateInitialSessionRequest(),
 			};
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (requestCookies, sessionId) = GetSessionDetails(clientSideResponse);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -113,8 +116,8 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=60647bd7e6892&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=60647bd7e6892&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -133,7 +136,7 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDocument.RootElement
@@ -182,15 +185,25 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 				NextClientSideRequest = CreateInitialSessionRequest(),
 			};
 		}
-		// Prepare client-side request for getting an authentication token
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (requestCookies, sessionId) = GetSessionDetails(clientSideResponse);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting an authentication token
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=59e73f8bd860c&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=59e73f8bd860c&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -204,7 +217,7 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 					Metadata =
 					{
 						{ "cookie", requestCookies },
-						{ "sessionId", sessionId },
+						{ "lookupToken", lookupToken },
 					},
 				},
 			};
@@ -217,7 +230,7 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for getting bin days
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var authJsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var authRowsData = authJsonDocument.RootElement
@@ -227,7 +240,7 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 
 			var authenticateResponse = authRowsData.GetProperty("0").GetProperty("AuthenticateResponse").GetString()!;
 			var requestCookies = clientSideResponse.Options.Metadata["cookie"];
-			var sessionId = clientSideResponse.Options.Metadata["sessionId"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 			var minimumDate = DateTime.UtcNow.Date.ToString("yyyy-MM-ddT00:00:00");
 			var maximumDate = DateTime.UtcNow.Date.AddDays(28).ToString("yyyy-MM-ddT00:00:00");
 
@@ -254,8 +267,8 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 3,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=68f900a32e7a4&sid={sessionId}",
+				RequestId = 4,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=68f900a32e7a4&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -274,7 +287,7 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDocument = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDocument.RootElement
@@ -331,18 +344,4 @@ internal sealed partial class EastSuffolkCouncil : GovUkCollectorBase, ICollecto
 		Url = _serviceUrl,
 		Method = "GET",
 	};
-
-	/// <summary>
-	/// Extracts the request cookies and session identifier from a session response.
-	/// </summary>
-	/// <param name="clientSideResponse">The client-side response containing cookies and session content.</param>
-	/// <returns>A tuple containing the request cookies and session identifier.</returns>
-	private static (string RequestCookies, string SessionId) GetSessionDetails(ClientSideResponse clientSideResponse)
-	{
-		var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-		var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-		var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
-
-		return (requestCookies, sessionId);
-	}
 }

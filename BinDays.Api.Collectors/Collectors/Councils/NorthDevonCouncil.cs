@@ -64,7 +64,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
-		// Handle initial session setup (steps 1-2)
+		// Handle initial session setup (steps 1-3)
 		var (sessionRequest, shouldContinue) = HandleSessionInitialization(clientSideResponse);
 		if (!shouldContinue)
 		{
@@ -75,7 +75,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 		}
 
 		// Prepare client-side request for getting location data
-		if (clientSideResponse!.RequestId == 2)
+		if (clientSideResponse!.RequestId == 3)
 		{
 			var clientSideRequest = CreateLocationRequest(clientSideResponse, postcode);
 
@@ -87,24 +87,24 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Prepare client-side request for looking up addresses
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			var cookies = AccumulateCookies(clientSideResponse);
 			var prevMetadata = clientSideResponse.Options.Metadata;
 			var metadata = new Dictionary<string, string>
 			{
 				{ "cookies", cookies },
-				{ "sid", prevMetadata["sid"] },
+				{ "lookupToken", prevMetadata["lookupToken"] },
 				{ "postcode", prevMetadata["postcode"] },
 			};
 
 			return new GetAddressesResponse
 			{
-				NextClientSideRequest = CreateAddressLookupRequest(4, "5849617f4ce25", metadata),
+				NextClientSideRequest = CreateAddressLookupRequest(5, "5849617f4ce25", metadata),
 			};
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 5)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = GetRowsData(jsonDoc);
@@ -158,7 +158,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 		}
 
 		// Prepare client-side request for getting location data
-		if (clientSideResponse!.RequestId == 2)
+		if (clientSideResponse!.RequestId == 3)
 		{
 			var clientSideRequest = CreateLocationRequest(clientSideResponse, address.Postcode!);
 
@@ -170,32 +170,32 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for getting address details
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			var cookies = AccumulateCookies(clientSideResponse);
 			var prevMetadata = clientSideResponse.Options.Metadata;
 			var metadata = new Dictionary<string, string>
 			{
 				{ "cookies", cookies },
-				{ "sid", prevMetadata["sid"] },
+				{ "lookupToken", prevMetadata["lookupToken"] },
 				{ "postcode", prevMetadata["postcode"] },
 			};
 
 			return new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateAddressLookupRequest(4, "65141c7c38bd0", metadata, address.Uid),
+				NextClientSideRequest = CreateAddressLookupRequest(5, "65141c7c38bd0", metadata, address.Uid),
 			};
 		}
 		// Prepare client-side request for getting live token
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 5)
 		{
 			return new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateAddressLookupRequest(5, "59e606ee95b7a", clientSideResponse.Options.Metadata, address.Uid),
+				NextClientSideRequest = CreateAddressLookupRequest(6, "59e606ee95b7a", clientSideResponse.Options.Metadata, address.Uid),
 			};
 		}
 		// Prepare client-side request for getting full address details
-		else if (clientSideResponse.RequestId == 5)
+		else if (clientSideResponse.RequestId == 6)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var liveToken = GetRowsData(jsonDoc)
@@ -211,19 +211,19 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 
 			return new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateAddressLookupRequest(6, "625587f465a91", metadata, address.Uid),
+				NextClientSideRequest = CreateAddressLookupRequest(7, "625587f465a91", metadata, address.Uid),
 			};
 		}
 		// Prepare client-side request for getting calendar window
-		else if (clientSideResponse.RequestId == 6)
+		else if (clientSideResponse.RequestId == 7)
 		{
 			return new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateAddressLookupRequest(7, "6255925ca44cb", clientSideResponse.Options.Metadata, address.Uid),
+				NextClientSideRequest = CreateAddressLookupRequest(8, "6255925ca44cb", clientSideResponse.Options.Metadata, address.Uid),
 			};
 		}
 		// Prepare client-side request for getting collection results
-		else if (clientSideResponse.RequestId == 7)
+		else if (clientSideResponse.RequestId == 8)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rows = GetRowsData(jsonDoc).GetProperty("0");
@@ -237,7 +237,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 				{ "calendarEndDate", calendarEndDate },
 			};
 
-			var clientSideRequest = CreateCalendarLookupRequest(8, metadata, address);
+			var clientSideRequest = CreateCalendarLookupRequest(9, metadata, address);
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
@@ -247,7 +247,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 8)
+		else if (clientSideResponse.RequestId == 9)
 		{
 			var getBinDaysResponse = ProcessBinDaysFromResponse(clientSideResponse, address);
 
@@ -255,7 +255,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 			if (getBinDaysResponse.BinDays?.Count == 0)
 			{
 				var metadata = clientSideResponse.Options.Metadata;
-				var clientSideRequest = CreateCalendarLookupRequest(9, metadata, address);
+				var clientSideRequest = CreateCalendarLookupRequest(10, metadata, address);
 
 				return new GetBinDaysResponse
 				{
@@ -266,7 +266,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from retry response (used when initial request returns no data)
-		else if (clientSideResponse.RequestId == 9)
+		else if (clientSideResponse.RequestId == 10)
 		{
 			return ProcessBinDaysFromResponse(clientSideResponse, address);
 		}
@@ -276,7 +276,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 	}
 
 	/// <summary>
-	/// Creates the location API request after session authentication (RequestId 2 → 3).
+	/// Creates the location API request after session authentication (RequestId 3 → 4).
 	/// </summary>
 	private static ClientSideRequest CreateLocationRequest(ClientSideResponse clientSideResponse, string postcode)
 	{
@@ -287,7 +287,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 
 		return new ClientSideRequest
 		{
-			RequestId = 3,
+			RequestId = 4,
 			Url = $"https://my.northdevon.gov.uk/apibroker/location?sid={sid}",
 			Method = "GET",
 			Headers = new()
@@ -301,7 +301,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 				Metadata = new Dictionary<string, string>
 				{
 					{ "cookies", cookies },
-					{ "sid", sid },
+					{ "lookupToken", clientSideResponse.Options.Metadata["lookupToken"] },
 					{ "postcode", postcode },
 				},
 			},
@@ -317,7 +317,6 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 		Address address)
 	{
 		var cookies = metadata["cookies"];
-		var sid = metadata["sid"];
 		var postcode = metadata["postcode"];
 		var liveToken = metadata["liveToken"];
 		var calendarStartDate = metadata["calendarStartDate"];
@@ -332,7 +331,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 		return new ClientSideRequest
 		{
 			RequestId = requestId,
-			Url = $"https://my.northdevon.gov.uk/apibroker/runLookup?id=61091d927cd81&sid={sid}",
+			Url = $"https://my.northdevon.gov.uk/apibroker/runLookup?id=61091d927cd81&lookupContextToken={metadata["lookupToken"]}",
 			Method = "POST",
 			Body = requestBody,
 			Headers = new()
@@ -360,7 +359,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 		return new ClientSideRequest
 		{
 			RequestId = requestId,
-			Url = $"https://my.northdevon.gov.uk/apibroker/runLookup?id={lookupId}&sid={metadata["sid"]}",
+			Url = $"https://my.northdevon.gov.uk/apibroker/runLookup?id={lookupId}&lookupContextToken={metadata["lookupToken"]}",
 			Method = "POST",
 			Body = requestBody,
 			Headers = new()
@@ -445,7 +444,7 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 	}
 
 	/// <summary>
-	/// Handles the initial session and authentication setup (RequestId 1-2).
+	/// Handles the initial session and authentication setup (RequestId 1-3).
 	/// </summary>
 	private static (ClientSideRequest? clientSideRequest, bool shouldContinue) HandleSessionInitialization(
 		ClientSideResponse? clientSideResponse)
@@ -461,16 +460,20 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 			}, false);
 		}
 
-		// Step 2: Authenticate and get session ID
+		// Step 2: Get lookup token
 		if (clientSideResponse.RequestId == 1)
 		{
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(
-				clientSideResponse.Headers["set-cookie"]
-			);
+			return (AchieveFormsUtilities.CreateLookupTokenRequest("https://my.northdevon.gov.uk", clientSideResponse), false);
+		}
+
+		// Step 3: Authenticate and get session ID
+		if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			return (new ClientSideRequest
 			{
-				RequestId = 2,
+				RequestId = 3,
 				Url = "https://my.northdevon.gov.uk/authapi/isauthenticated?uri=https%3A%2F%2Fmy.northdevon.gov.uk%2Fservice%2FWasteRecyclingCollectionCalendar&hostname=my.northdevon.gov.uk&withCredentials=true",
 				Method = "GET",
 				Headers = new()
@@ -484,12 +487,13 @@ internal sealed partial class NorthDevonCouncil : GovUkCollectorBase, ICollector
 					Metadata = new Dictionary<string, string>
 					{
 						{ "cookies", requestCookies },
+						{ "lookupToken", lookupToken },
 					},
 				},
 			}, false);
 		}
 
-		// Step 3: Continue with specific method logic
+		// Step 4: Continue with specific method logic
 		return (null, true);
 	}
 

@@ -69,12 +69,6 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 	private static readonly Uri _formUrl = new("https://my.middevon.gov.uk/en/AchieveForms/?form_uri=sandbox-publish://AF-Process-2289dd06-9a12-4202-ba09-857fe756f6bd/AF-Stage-eb382015-001c-415d-beda-84f796dbb167/definition.json&redirectlink=%2Fen&cancelRedirectLink=%2Fen&consentMessage=yes");
 
 	/// <summary>
-	/// Regex to extract the sid value from the HTML content.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sid>[a-f0-9]+)")]
-	private static partial Regex SidRegex();
-
-	/// <summary>
 	/// Regex to extract the PHP session ID from the cookie string.
 	/// </summary>
 	[GeneratedRegex(@"PHPSESSID=(?<sessionId>[^;]+)")]
@@ -105,21 +99,31 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 
 			return response;
 		}
-		// Get reference token
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			clientSideResponse.Headers.TryGetValue("set-cookie", out var setCookieHeader);
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader!);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://my.middevon.gov.uk", clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Get reference token
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 			var metadata = new Dictionary<string, string>
 			{
 				{ "cookie", cookies },
-				{ "sid", SidRegex().Match(clientSideResponse.Content).Groups["sid"].Value },
+				{ "sid", clientSideResponse.Options.Metadata["sid"] },
+				{ "lookupToken", lookupToken },
 				{ "sessionId", SessionIdRegex().Match(cookies).Groups["sessionId"].Value },
 			};
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
+				RequestId = 3,
 				Url = $"https://my.middevon.gov.uk/api/nextref?_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}&sid={metadata["sid"]}",
 				Method = "GET",
 				Headers = new()
@@ -139,7 +143,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 			return response;
 		}
 		// Run address lookup
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var metadata = new Dictionary<string, string>(clientSideResponse.Options.Metadata);
 
@@ -154,7 +158,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 				metadata["reference"]
 			);
 
-			var clientSideRequest = CreateLookupRequest(3, "64c24c3e7f5bb", payload, metadata);
+			var clientSideRequest = CreateLookupRequest(4, "64c24c3e7f5bb", payload, metadata);
 
 			var response = new GetAddressesResponse
 			{
@@ -164,7 +168,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 			return response;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rows = jsonDoc.RootElement.GetProperty("integration").GetProperty("transformed").GetProperty("rows_data");
@@ -222,21 +226,31 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 
 			return response;
 		}
-		// Get reference token
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			clientSideResponse.Headers.TryGetValue("set-cookie", out var setCookieHeader);
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader!);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://my.middevon.gov.uk", clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Get reference token
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 			var metadata = new Dictionary<string, string>
 			{
 				{ "cookie", cookies },
-				{ "sid", SidRegex().Match(clientSideResponse.Content).Groups["sid"].Value },
+				{ "sid", clientSideResponse.Options.Metadata["sid"] },
+				{ "lookupToken", lookupToken },
 				{ "sessionId", SessionIdRegex().Match(cookies).Groups["sessionId"].Value },
 			};
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
+				RequestId = 3,
 				Url = $"https://my.middevon.gov.uk/api/nextref?_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}&sid={metadata["sid"]}",
 				Method = "GET",
 				Headers = new()
@@ -256,7 +270,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 			return response;
 		}
 		// Get organic waste collections
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var metadata = new Dictionary<string, string>(clientSideResponse.Options.Metadata);
 
@@ -272,7 +286,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 				address.Uid!
 			);
 
-			var clientSideRequest = CreateLookupRequest(3, "641c7ae9b4c96", payload, metadata);
+			var clientSideRequest = CreateLookupRequest(4, "641c7ae9b4c96", payload, metadata);
 
 			var response = new GetBinDaysResponse
 			{
@@ -282,7 +296,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 			return response;
 		}
 		// Get residual waste collections and prepare for recycling lookup
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			var metadata = new Dictionary<string, string>(clientSideResponse.Options.Metadata);
 
@@ -299,7 +313,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 				organicDates.First()
 			);
 
-			var clientSideRequest = CreateLookupRequest(4, "6423144f50ec0", payload, metadata);
+			var clientSideRequest = CreateLookupRequest(5, "6423144f50ec0", payload, metadata);
 
 			var response = new GetBinDaysResponse
 			{
@@ -309,7 +323,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 			return response;
 		}
 		// Get recycling collections and prepare final lookup
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 5)
 		{
 			var metadata = new Dictionary<string, string>(clientSideResponse.Options.Metadata);
 
@@ -334,7 +348,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 				dates[0]
 			);
 
-			var clientSideRequest = CreateLookupRequest(5, "642315aacb919", payload, metadata);
+			var clientSideRequest = CreateLookupRequest(6, "642315aacb919", payload, metadata);
 
 			var response = new GetBinDaysResponse
 			{
@@ -344,7 +358,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 			return response;
 		}
 		// Process all bin days from response
-		else if (clientSideResponse.RequestId == 5)
+		else if (clientSideResponse.RequestId == 6)
 		{
 			var metadata = clientSideResponse.Options.Metadata;
 
@@ -413,7 +427,7 @@ internal sealed partial class MidDevonDistrictCouncil : GovUkCollectorBase, ICol
 		return new ClientSideRequest
 		{
 			RequestId = requestId,
-			Url = $"https://my.middevon.gov.uk/apibroker/runLookup?id={lookupId}&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}&sid={metadata["sid"]}",
+			Url = $"https://my.middevon.gov.uk/apibroker/runLookup?id={lookupId}&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&_={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}&lookupContextToken={metadata["lookupToken"]}",
 			Method = "POST",
 			Headers = new()
 			{

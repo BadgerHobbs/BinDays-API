@@ -71,6 +71,11 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 	private const string _baseUrl = "https://my.cheshirewestandchester.gov.uk";
 
 	/// <summary>
+	/// The URL of the bin collection day form.
+	/// </summary>
+	private const string _formUrl = $"{_baseUrl}/en/AchieveForms/?form_uri=sandbox-publish://AF-Process-0187a2f6-15cb-413a-8a3f-b6d14d63da57/AF-Stage-e18b38ff-be8a-45f4-ac14-f8821024f0c4/definition.json&redirectlink=/&cancelRedirectLink=/&category=AF-Category-0182997d-b7cc-4186-ab6e-d82204936b37";
+
+	/// <summary>
 	/// The rounds where the council matches collections to a property's containers by task rather than by round.
 	/// </summary>
 	private static readonly IReadOnlyCollection<string> _taskMatchedRounds = ["EastTwin08", "WestTwin12"];
@@ -88,8 +93,18 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var requestBody = $$"""
 			{
@@ -103,13 +118,13 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 
 			var getAddressesResponse = new GetAddressesResponse
 			{
-				NextClientSideRequest = CreateLookupRequest(2, "580f214c7f5b5", requestBody, GetSessionMetadata(clientSideResponse)),
+				NextClientSideRequest = CreateLookupRequest(3, "580f214c7f5b5", requestBody, GetSessionMetadata(clientSideResponse)),
 			};
 
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var rawAddresses = GetRows(clientSideResponse.Content);
 
@@ -152,8 +167,18 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting the waste system token
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting the waste system token
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var requestBody = """
 			{
@@ -165,13 +190,13 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateLookupRequest(2, "609b918c7dd6d", requestBody, GetSessionMetadata(clientSideResponse)),
+				NextClientSideRequest = CreateLookupRequest(3, "609b918c7dd6d", requestBody, GetSessionMetadata(clientSideResponse)),
 			};
 
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for getting the property's containers
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var token = GetRows(clientSideResponse.Content)[0].GetProperty("AuthenticateResponse").GetString()!;
 
@@ -182,13 +207,13 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateLookupRequest(3, "6101d1a29ba09", CreatePropertyRequestBody(token, address), metadata),
+				NextClientSideRequest = CreateLookupRequest(4, "6101d1a29ba09", CreatePropertyRequestBody(token, address), metadata),
 			};
 
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for getting the property's collections
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			var rawContainers = GetRows(clientSideResponse.Content);
 
@@ -211,13 +236,13 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				NextClientSideRequest = CreateLookupRequest(4, "6101d23110243", CreatePropertyRequestBody(metadata["token"], address), metadata),
+				NextClientSideRequest = CreateLookupRequest(5, "6101d23110243", CreatePropertyRequestBody(metadata["token"], address), metadata),
 			};
 
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 5)
 		{
 			var containers = clientSideResponse.Options.Metadata["containers"].Split('\n', StringSplitOptions.RemoveEmptyEntries);
 			var rawBinDays = GetRows(clientSideResponse.Content);
@@ -293,7 +318,7 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 		var clientSideRequest = new ClientSideRequest
 		{
 			RequestId = 1,
-			Url = $"{_baseUrl}/authapi/isauthenticated",
+			Url = _formUrl,
 			Method = "GET",
 		};
 
@@ -301,16 +326,16 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 	}
 
 	/// <summary>
-	/// Gets the session identifier and cookies from the session response, as metadata for the lookup requests.
+	/// Gets the session cookies and lookup token from the lookup token response, as metadata for the lookup requests.
 	/// </summary>
 	private static Dictionary<string, string> GetSessionMetadata(ClientSideResponse clientSideResponse)
 	{
-		using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
+		var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 		var metadata = new Dictionary<string, string>
 		{
-			{ "sid", jsonDoc.RootElement.GetProperty("auth-session").GetString()! },
-			{ "cookie", ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]) },
+			{ "cookie", cookies },
+			{ "lookupToken", lookupToken },
 		};
 
 		return metadata;
@@ -324,7 +349,7 @@ internal sealed class CheshireWestAndChesterCouncil : GovUkCollectorBase, IColle
 		var clientSideRequest = new ClientSideRequest
 		{
 			RequestId = requestId,
-			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&sid={metadata["sid"]}",
+			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&lookupContextToken={metadata["lookupToken"]}",
 			Method = "POST",
 			Headers = new()
 			{

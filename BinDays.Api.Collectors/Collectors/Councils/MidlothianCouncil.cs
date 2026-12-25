@@ -8,13 +8,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 /// <summary>
 /// Collector implementation for Midlothian Council.
 /// </summary>
-internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
+internal sealed class MidlothianCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Midlothian Council";
@@ -75,12 +74,6 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 	/// </summary>
 	private const string _baseUrl = "https://my.midlothian.gov.uk";
 
-	/// <summary>
-	/// Regex to extract the session identifier from HTML.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sid>[a-f0-9]+)")]
-	private static partial Regex SidRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -96,8 +89,18 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 
 			return response;
 		}
-		// Fetch reference and CSRF token
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Fetch reference and CSRF token
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var nextClientSideRequest = CreateNextRefRequest(clientSideResponse);
 
@@ -109,7 +112,7 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 			return response;
 		}
 		// Request addresses for the supplied postcode
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var metadata = BuildMetadataWithTokens(clientSideResponse);
 			var requestBody = BuildLookupRequestBody(
@@ -119,7 +122,7 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 			);
 
 			var clientSideRequest = CreateLookupRequest(
-				3,
+				4,
 				"68f7a2ca3325e",
 				requestBody,
 				metadata
@@ -133,7 +136,7 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 			return response;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -185,8 +188,18 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 
 			return response;
 		}
-		// Fetch reference and CSRF token
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
+		{
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Fetch reference and CSRF token
+		else if (clientSideResponse.RequestId == 2)
 		{
 			var nextClientSideRequest = CreateNextRefRequest(clientSideResponse);
 
@@ -198,7 +211,7 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 			return response;
 		}
 		// Request bin collections for the selected address
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var metadata = BuildMetadataWithTokens(clientSideResponse);
 			var requestBody = BuildLookupRequestBody(
@@ -208,7 +221,7 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 			);
 
 			var clientSideRequest = CreateLookupRequest(
-				3,
+				4,
 				"69a19ba76d3a2",
 				requestBody,
 				metadata
@@ -222,7 +235,7 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 			return response;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -279,18 +292,18 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 	/// </summary>
 	private static ClientSideRequest CreateNextRefRequest(ClientSideResponse clientSideResponse)
 	{
-		var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-		var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+		var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 		Dictionary<string, string> metadata = new()
 		{
 			{ "cookie", cookies },
-			{ "sid", SidRegex().Match(clientSideResponse.Content).Groups["sid"].Value },
+			{ "sid", clientSideResponse.Options.Metadata["sid"] },
+			{ "lookupToken", lookupToken },
 		};
 
 		var clientSideRequest = new ClientSideRequest
 		{
-			RequestId = 2,
+			RequestId = 3,
 			Url = $"{_baseUrl}/api/nextref?sid={metadata["sid"]}",
 			Method = "GET",
 			Headers = new()
@@ -333,7 +346,7 @@ internal sealed partial class MidlothianCouncil : GovUkCollectorBase, ICollector
 		var clientSideRequest = new ClientSideRequest
 		{
 			RequestId = requestId,
-			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}",
+			Url = $"{_baseUrl}/apibroker/runLookup?id={lookupId}&lookupContextToken={metadata["lookupToken"]}",
 			Method = "POST",
 			Headers = new()
 			{

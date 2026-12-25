@@ -6,12 +6,11 @@ using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Crawley Borough Council.
 /// </summary>
-internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, ICollector
+internal sealed class CrawleyBoroughCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Crawley Borough Council";
@@ -63,12 +62,6 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 	/// </summary>
 	private const string _baseUrl = "https://my.crawley.gov.uk";
 
-	/// <summary>
-	/// Regex to extract the session identifier (sid) from HTML.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -84,10 +77,20 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for address lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (sessionId, cookies) = ExtractSessionData(clientSideResponse);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for address lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -109,8 +112,8 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=5ae1ea87c883f&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=5ae1ea87c883f&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -129,7 +132,7 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = GetRowsData(jsonDoc);
@@ -194,10 +197,20 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for bin day lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (sessionId, cookies) = ExtractSessionData(clientSideResponse);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for bin day lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 			var currentDate = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/London")).ToString("dd/MM/yyyy");
 
 			var requestBody = $$"""
@@ -232,8 +245,8 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/?api=RunLookup&id=5b4f0ec5f13f4&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/?api=RunLookup&id=5b4f0ec5f13f4&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -252,7 +265,7 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = GetRowsData(jsonDoc);
@@ -304,20 +317,6 @@ internal sealed partial class CrawleyBoroughCouncil : GovUkCollectorBase, IColle
 		};
 
 		return clientSideRequest;
-	}
-
-	/// <summary>
-	/// Extracts the session identifier and cookies from the response.
-	/// </summary>
-	/// <param name="clientSideResponse">The client-side response.</param>
-	/// <returns>The session identifier and cookies.</returns>
-	private static (string SessionId, string Cookies) ExtractSessionData(ClientSideResponse clientSideResponse)
-	{
-		var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
-		var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-		var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-
-		return (sessionId, cookies);
 	}
 
 	/// <summary>

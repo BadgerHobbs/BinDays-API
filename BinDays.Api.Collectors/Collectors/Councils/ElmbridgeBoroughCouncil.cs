@@ -7,13 +7,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 /// <summary>
 /// Collector implementation for Elmbridge Borough Council.
 /// </summary>
-internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICollector
+internal sealed class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "Elmbridge Borough Council";
@@ -99,12 +98,6 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 	/// </summary>
 	private const string _formUri = "sandbox-publish://AF-Process-be7d38c3-325c-4028-95c9-140e896d3ad4/AF-Stage-6ee0ea94-54aa-4c8b-9286-08c91e00b4b0/definition.json";
 
-	/// <summary>
-	/// Regex to extract the session identifier (sid) from HTML.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -120,10 +113,20 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (sessionId, cookies) = ExtractSessionData(clientSideResponse);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -148,8 +151,8 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=673b44613fba3&app_name=AF-Renderer::Self&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=69d619f23f9fa&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -167,7 +170,7 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -219,10 +222,20 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var (sessionId, cookies) = ExtractSessionData(clientSideResponse);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -249,8 +262,8 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=663b557cdaece&app_name=AF-Renderer::Self&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=663b557cdaece&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -268,7 +281,7 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var xmlData = jsonDoc.RootElement.GetProperty("data").GetString()!;
@@ -331,18 +344,5 @@ internal sealed partial class ElmbridgeBoroughCouncil : GovUkCollectorBase, ICol
 		};
 
 		return clientSideRequest;
-	}
-
-	/// <summary>
-	/// Extracts the session identifier and cookies from the client-side response.
-	/// </summary>
-	private static (string SessionId, string Cookies) ExtractSessionData(ClientSideResponse clientSideResponse)
-	{
-		var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-		var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
-
-		var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
-
-		return (sessionId, cookies);
 	}
 }

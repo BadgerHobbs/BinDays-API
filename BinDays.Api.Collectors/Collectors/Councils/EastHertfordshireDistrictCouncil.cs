@@ -72,12 +72,6 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 	private const string _baseUrl = "https://eastherts-self.achieveservice.com";
 
 	/// <summary>
-	/// Regex to extract the session identifier (sid) from the HTML response.
-	/// </summary>
-	[GeneratedRegex(@"sid=(?<sessionId>[a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
-	/// <summary>
 	/// Regex to remove ordinal suffixes from date strings.
 	/// </summary>
 	[GeneratedRegex(@"(?<=\d)(st|nd|rd|th)")]
@@ -86,7 +80,7 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting session cookies and session ID
+		// Prepare client-side request for getting the form's page
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
@@ -103,11 +97,20 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses using the session details
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -123,8 +126,8 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=ffd7cff10d464&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=ffd7cff10d464&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -143,7 +146,7 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rows = jsonDoc.RootElement
@@ -182,7 +185,7 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting session cookies and session ID
+		// Prepare client-side request for getting the form's page
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
@@ -199,11 +202,20 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting bin days using the session details
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]);
-			var sessionId = SessionIdRegex().Match(clientSideResponse.Content).Groups["sessionId"].Value;
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -219,8 +231,8 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_baseUrl}/apibroker/runLookup?id=6accfd6441228&sid={sessionId}",
+				RequestId = 3,
+				Url = $"{_baseUrl}/apibroker/runLookup?id=6accfd6441228&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -239,7 +251,7 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rows = jsonDoc.RootElement

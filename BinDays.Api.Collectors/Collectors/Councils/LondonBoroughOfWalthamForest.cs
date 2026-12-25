@@ -6,12 +6,11 @@ using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for London Borough of Waltham Forest.
 /// </summary>
-internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase, ICollector
+internal sealed class LondonBoroughOfWalthamForest : GovUkCollectorBase, ICollector
 {
 	/// <inheritdoc/>
 	public string Name => "London Borough of Waltham Forest";
@@ -80,12 +79,6 @@ internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase,
 	/// </summary>
 	private const string _addressLookupId = "5694fd42a5541";
 
-	/// <summary>
-	/// Regex to extract the session ID (sid) from HTML content.
-	/// </summary>
-	[GeneratedRegex(@"sid=([a-f0-9]+)")]
-	private static partial Regex SessionIdRegex();
-
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -106,20 +99,27 @@ internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase,
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for address lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var sid = SessionIdRegex().Match(clientSideResponse.Content).Groups[1].Value;
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(
-				clientSideResponse.Headers["set-cookie"]
-			);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://portal.walthamforest.gov.uk", clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for address lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = BuildAddressLookupPayload(postcode);
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_apibrokerBaseUrl}?api=RunLookup&id={_addressLookupId}&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sid}",
+				RequestId = 3,
+				Url = $"{_apibrokerBaseUrl}?api=RunLookup&id={_addressLookupId}&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -138,7 +138,7 @@ internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase,
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDoc.RootElement
@@ -202,20 +202,27 @@ internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase,
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for bin collections lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var sid = SessionIdRegex().Match(clientSideResponse.Content).Groups[1].Value;
-			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(
-				clientSideResponse.Headers["set-cookie"]
-			);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest("https://portal.walthamforest.gov.uk", clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for bin collections lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (requestCookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = BuildMainFormPayload(address.Postcode!, uprn, address.Property!, ward);
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_apibrokerBaseUrl}runLookup?id=5e42e28b44d9e&repeat_against=&noRetry=true&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sid}",
+				RequestId = 3,
+				Url = $"{_apibrokerBaseUrl}runLookup?id=5e42e28b44d9e&repeat_against=&noRetry=true&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -229,7 +236,7 @@ internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase,
 					Metadata =
 					{
 						{ "cookie", requestCookies },
-						{ "sid", sid },
+						{ "lookupToken", lookupToken },
 					},
 				},
 			};
@@ -242,17 +249,17 @@ internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase,
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
-			var sid = clientSideResponse.Options.Metadata["sid"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 			var requestCookies = clientSideResponse.Options.Metadata["cookie"];
 
 			var requestBody = BuildMainFormPayload(address.Postcode!, uprn, address.Property!, ward);
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 3,
-				Url = $"{_apibrokerBaseUrl}runLookup?id=5e208cda0d0a0&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&sid={sid}",
+				RequestId = 4,
+				Url = $"{_apibrokerBaseUrl}runLookup?id=5e208cda0d0a0&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -271,7 +278,7 @@ internal sealed partial class LondonBoroughOfWalthamForest : GovUkCollectorBase,
 			return getBinDaysResponse;
 		}
 		// Process bin day results
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rowsData = jsonDoc.RootElement

@@ -48,14 +48,19 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 	];
 
 	/// <summary>
-	/// The URL of the endpoint which starts a session, and so provides the cookies required by the lookups.
+	/// The base URL for the council's online services.
 	/// </summary>
-	private const string _sessionUrl = "https://integration.aberdeencity.gov.uk/authapi/isauthenticated";
+	private const string _baseUrl = "https://integration.aberdeencity.gov.uk";
 
 	/// <summary>
-	/// The base URL of the lookups used by the council's collection calendar form.
+	/// The URL of the bin collection calendar form.
 	/// </summary>
-	private const string _lookupUrl = "https://integration.aberdeencity.gov.uk/apibroker/runLookup";
+	private const string _formUrl = $"{_baseUrl}/service/bin_collection_calendar___view";
+
+	/// <summary>
+	/// The URL for running lookups.
+	/// </summary>
+	private const string _lookupUrl = $"{_baseUrl}/apibroker/runLookup";
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
@@ -66,7 +71,7 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = _sessionUrl,
+				Url = _formUrl,
 				Method = "GET",
 			};
 
@@ -77,11 +82,20 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -95,8 +109,8 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_lookupUrl}?id=57e124c27f0d3",
+				RequestId = 3,
+				Url = $"{_lookupUrl}?id=57e124c27f0d3&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -115,7 +129,7 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rawAddresses = jsonDoc.RootElement
@@ -158,7 +172,7 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = _sessionUrl,
+				Url = _formUrl,
 				Method = "GET",
 			};
 
@@ -169,11 +183,20 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for getting the token required by the collection lookup
+		// Prepare client-side request for getting the lookup token
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
-			var cookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = AchieveFormsUtilities.CreateLookupTokenRequest(_baseUrl, clientSideResponse),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting the token required by the collection lookup
+		else if (clientSideResponse.RequestId == 2)
+		{
+			var (cookies, lookupToken) = AchieveFormsUtilities.GetLookupSession(clientSideResponse);
 
 			var requestBody = $$"""
 			{
@@ -187,8 +210,8 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 2,
-				Url = $"{_lookupUrl}?id=583c08ffc47fe",
+				RequestId = 3,
+				Url = $"{_lookupUrl}?id=583c08ffc47fe&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -202,6 +225,7 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 					Metadata =
 					{
 						{ "cookie", cookies },
+						{ "lookupToken", lookupToken },
 					},
 				},
 			};
@@ -214,9 +238,10 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Prepare client-side request for getting the collection dates
-		else if (clientSideResponse.RequestId == 2)
+		else if (clientSideResponse.RequestId == 3)
 		{
 			var cookies = clientSideResponse.Options.Metadata["cookie"];
+			var lookupToken = clientSideResponse.Options.Metadata["lookupToken"];
 
 			using var tokenDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var token = tokenDoc.RootElement
@@ -247,8 +272,8 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 3,
-				Url = $"{_lookupUrl}?id=5a3141caf4016",
+				RequestId = 4,
+				Url = $"{_lookupUrl}?id=5a3141caf4016&lookupContextToken={lookupToken}",
 				Method = "POST",
 				Headers = new()
 				{
@@ -267,7 +292,7 @@ internal sealed class AberdeenCityCouncil : GovUkCollectorBase, ICollector
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			using var jsonDoc = JsonDocument.Parse(clientSideResponse.Content);
 			var rawBinDays = jsonDoc.RootElement
