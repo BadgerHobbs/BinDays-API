@@ -38,8 +38,9 @@ public static partial class AchieveFormsUtilities
 	/// </summary>
 	/// <param name="baseUrl">The base URL of the council's AchieveForms site.</param>
 	/// <param name="clientSideResponse">The client-side response for the form's page.</param>
+	/// <param name="requestId">The request ID to use, for forms needing more than one request to reach their page.</param>
 	/// <returns>The client-side request for the lookup token, carrying the session cookies ("cookie") and ID ("sid") as metadata.</returns>
-	public static ClientSideRequest CreateLookupTokenRequest(string baseUrl, ClientSideResponse clientSideResponse)
+	public static ClientSideRequest CreateLookupTokenRequest(string baseUrl, ClientSideResponse clientSideResponse, int requestId = 2)
 	{
 		var ticketMatch = LookupTicketRegex().Match(clientSideResponse.Content);
 
@@ -55,7 +56,7 @@ public static partial class AchieveFormsUtilities
 
 		var clientSideRequest = new ClientSideRequest
 		{
-			RequestId = 2,
+			RequestId = requestId,
 			Url = $"{baseUrl}/apibroker/issueContextToken?ctxType=form&uri={Uri.EscapeDataString(formUri)}&lookupLoadTicket={ticket}",
 			Method = "GET",
 			Headers = new()
