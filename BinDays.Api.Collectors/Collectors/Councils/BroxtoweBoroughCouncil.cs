@@ -35,7 +35,7 @@ internal sealed partial class BroxtoweBoroughCouncil : GovUkCollectorBase, IColl
 		{
 			Name = "Mixed Dry Recycling",
 			Colour = BinColour.Green,
-			Keys = [ "GREEN 240L" ],
+			Keys = [ "GREEN" ],
 		},
 		new()
 		{
@@ -48,13 +48,13 @@ internal sealed partial class BroxtoweBoroughCouncil : GovUkCollectorBase, IColl
 		{
 			Name = "Garden Waste",
 			Colour = BinColour.Brown,
-			Keys = [ "BROWN 240L" ],
+			Keys = [ "BROWN" ],
 		},
 		new()
 		{
 			Name = "General Waste",
 			Colour = BinColour.Black,
-			Keys = [ "BLACK 240L" ],
+			Keys = [ "BLACK" ],
 		},
 	];
 
