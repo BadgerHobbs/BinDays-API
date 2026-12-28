@@ -5,8 +5,8 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using System.Net;
+using System.Text.RegularExpressions;
 
 /// <summary>
 /// Collector implementation for Bristol City Council.
@@ -17,7 +17,7 @@ internal sealed partial class BristolCityCouncil : GovUkCollectorBase, ICollecto
 	public string Name => "Bristol City Council";
 
 	/// <inheritdoc/>
-	public Uri WebsiteUrl => new("https://bristolcouncil.powerappsportals.com/completedynamicformunauth/?servicetypeid=7dce896c-b3ba-ea11-a812-000d3a7f1cdc");
+	public Uri WebsiteUrl => new(_formUrl);
 
 	/// <inheritdoc/>
 	public override string GovUkId => "bristol";
@@ -29,9 +29,9 @@ internal sealed partial class BristolCityCouncil : GovUkCollectorBase, ICollecto
 	public int? BankHolidayChangesConfirmedFor => 2026;
 
 	/// <summary>
-	/// The API subscription key required for Bristol City Council API requests.
+	/// The URL of the council's collection day finder.
 	/// </summary>
-	private const string _apiSubscriptionKey = "47ffd667d69c4a858f92fc38dc24b150";
+	private const string _formUrl = "https://waste.bristol.gov.uk/collection-day-finder";
 
 	/// <summary>
 	/// The list of bin types for this collector.
@@ -41,107 +41,119 @@ internal sealed partial class BristolCityCouncil : GovUkCollectorBase, ICollecto
 		{
 			Name = "General Waste",
 			Colour = BinColour.Black,
-			Keys = [ "General Waste" ],
+			Keys = [ "Black wheelie bin", "General waste bin" ],
 		},
 		new()
 		{
 			Name = "Cans & Plastics Recycling",
 			Colour = BinColour.Green,
-			Keys = [ "Green Recycling Box", "Recycling Plastic/Cans" ],
+			Keys = [ "Green recycling box", "Cans, foil and plastic recycling bin" ],
 			Type = BinType.Box,
 		},
 		new()
 		{
 			Name = "Cans & Plastics Recycling",
 			Colour = BinColour.Red,
-			Keys = [ "Red Bag" ],
+			Keys = [ "Red recycling bag" ],
 			Type = BinType.Sack,
 		},
 		new()
 		{
 			Name = "Paper & Cardboard Recycling",
 			Colour = BinColour.Blue,
-			Keys = [ "Blue Bag" ],
+			Keys = [ "Blue recycling bag" ],
 			Type = BinType.Sack,
 		},
 		new()
 		{
 			Name = "Brown Paper & Cardboard Recycling",
 			Colour = BinColour.Blue,
-			Keys = [ "Blue Sack", "Recycling Card", "Recycling Paper" ],
+			Keys = [ "Blue recycling sack", "Cardboard recycling bin", "Paper recycling bin" ],
 			Type = BinType.Sack,
 		},
 		new()
 		{
 			Name = "Glass Recycling",
 			Colour = BinColour.Black,
-			Keys = [ "Black Recycling Box", "Recycling Mixed Glass" ],
+			Keys = [ "Black recycling box", "Mixed glass recycling bin" ],
 			Type = BinType.Box,
 		},
 		new()
 		{
 			Name = "Food Waste",
 			Colour = BinColour.Brown,
-			Keys = [ "Food Waste Bin" ],
+			Keys = [ "Food waste bin" ],
 			Type = BinType.Caddy,
 		},
 		new()
 		{
 			Name = "Garden Waste",
 			Colour = BinColour.Green,
-			Keys = [ "Garden Waste Bin" ],
+			Keys = [ "Garden waste bin" ],
 		},
 	];
+
+	/// <summary>
+	/// Regex for the CSRF token in the council's forms.
+	/// </summary>
+	[GeneratedRegex(@"name=""_csrf"" value=""(?<csrfToken>[^""]+)""")]
+	private static partial Regex CsrfTokenRegex();
+
+	/// <summary>
+	/// Regex for the addresses in the address list.
+	/// </summary>
+	[GeneratedRegex(@"<option value=""?UPRN(?<uid>\d+)""?[^>]*>(?<address>[^<]+)</option>")]
+	private static partial Regex AddressRegex();
+
+	/// <summary>
+	/// Regex for each container's name and next collection date, paired by the ID prefix they share.
+	/// </summary>
+	[GeneratedRegex(@"id=""(?<id>\w+)ContainerName"">(?<name>[^<]+)<.*?id=""\k<id>NextCollectionDate"">(?<date>[^<]+)<", RegexOptions.Singleline)]
+	private static partial Regex BinDaysRegex();
 
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting addresses
+		// Prepare client-side request for getting the form
 		if (clientSideResponse == null)
 		{
-			var requestUrl = "https://bcprdapidyna002.azure-api.net/bcprdfundyna001-llpg/LLPGService";
-
-			var requestHeaders = new Dictionary<string, string> {
-				{"Ocp-Apim-Subscription-Key", _apiSubscriptionKey},
-			};
-
-			var requestBody = JsonSerializer.Serialize(new { postcode });
-
-			var clientSideRequest = new ClientSideRequest
-			{
-				RequestId = 1,
-				Url = requestUrl,
-				Method = "POST",
-				Headers = requestHeaders,
-				Body = requestBody,
-			};
-
 			var getAddressesResponse = new GetAddressesResponse
 			{
-				NextClientSideRequest = clientSideRequest
+				NextClientSideRequest = CreateFormRequest(),
+			};
+
+			return getAddressesResponse;
+		}
+		// Prepare client-side request for getting addresses
+		else if (clientSideResponse.RequestId == 1)
+		{
+			var getAddressesResponse = new GetAddressesResponse
+			{
+				NextClientSideRequest = CreateFormSubmission("choose-an-address", clientSideResponse, new()
+				{
+					{ "postcode", postcode },
+				}),
 			};
 
 			return getAddressesResponse;
 		}
 		// Process addresses from response
-		else if (clientSideResponse.RequestId == 1)
+		else if (clientSideResponse.RequestId == 2)
 		{
-			// Parse response content as JSON object
-			var responseJson = JsonSerializer.Deserialize<JsonObject>(clientSideResponse.Content)!;
-			var rawAddresses = responseJson["data"]!.AsArray();
+			var rawAddresses = AddressRegex().Matches(clientSideResponse.Content)!;
 
-			// Iterate through each address json, and create a new address object
+			// Iterate through each address, and create a new address object
 			var addresses = new List<Address>();
-			foreach (var rawAddress in rawAddresses)
+			foreach (Match rawAddress in rawAddresses)
 			{
-				var fullAddress = rawAddress!["addressFull"]!.GetValue<string>().Trim();
-				var uid = rawAddress!["GAZ_ID"]!.GetValue<string>();
+				var addressParts = WebUtility.HtmlDecode(rawAddress.Groups["address"].Value)
+					.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
 				var address = new Address
 				{
-					Property = fullAddress,
+					Property = string.Join(' ', addressParts),
 					Postcode = postcode,
-					Uid = uid.Replace("UPRN", "", StringComparison.OrdinalIgnoreCase),
+					Uid = rawAddress.Groups["uid"].Value,
 				};
 
 				addresses.Add(address);
@@ -162,69 +174,56 @@ internal sealed partial class BristolCityCouncil : GovUkCollectorBase, ICollecto
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the form
 		if (clientSideResponse == null)
 		{
-			var requestUrl = "https://bcprdapidyna002.azure-api.net/bcprdfundyna001-alloy/NextCollectionDates";
-
-			var requestHeaders = new Dictionary<string, string> {
-				{"Ocp-Apim-Subscription-Key", _apiSubscriptionKey},
-			};
-
-			var requestBody = JsonSerializer.Serialize(new { uprn = address.Uid });
-
-			var clientSideRequest = new ClientSideRequest
-			{
-				RequestId = 1,
-				Url = requestUrl,
-				Method = "POST",
-				Headers = requestHeaders,
-				Body = requestBody,
-			};
-
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				NextClientSideRequest = clientSideRequest
+				NextClientSideRequest = CreateFormRequest(),
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 1)
+		{
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = CreateFormSubmission("your-collections", clientSideResponse, new()
+				{
+					{ "postcode", address.Postcode! },
+					{ "gazId", $"UPRN{address.Uid}" },
+				}),
 			};
 
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 1)
+		else if (clientSideResponse.RequestId == 2)
 		{
-			// Parse response content as JSON object
-			var responseJson = JsonSerializer.Deserialize<JsonObject>(clientSideResponse.Content)!;
-			var rawBinDayCollections = responseJson["data"]!.AsArray();
+			var rawBinDays = BinDaysRegex().Matches(clientSideResponse.Content)!;
 
-			// Iterate through each collection type result
+			// Iterate through each container, and create a new bin day object
 			var binDays = new List<BinDay>();
-			foreach (var rawBinDayCollection in rawBinDayCollections)
+			foreach (Match rawBinDay in rawBinDays)
 			{
-				var containerName = rawBinDayCollection!["containerName"]!.GetValue<string>();
-				var collectionArray = rawBinDayCollection["collection"]!.AsArray();
+				var containerName = WebUtility.HtmlDecode(rawBinDay.Groups["name"].Value).Trim();
+				var collectionDate = rawBinDay.Groups["date"].Value.Trim();
 
-				// Find matching bin types based on the container name containing a key (case-insensitive)
-				var matchedBins = ProcessingUtilities.GetMatchingBins(_binTypes, containerName);
-
-				// A container can have multiple active rounds (e.g. an every-other-week round A and
-				// round B), each with its own next collection date -- surface all of them rather than
-				// just the first, otherwise sooner dates from later rounds are silently missed.
-				foreach (var collection in collectionArray)
+				// Containers with no upcoming collection (e.g. garden waste out of season) have no date
+				if (collectionDate == "Not available")
 				{
-					var collectionDate = collection!["nextCollectionDate"]!.GetValue<string>();
-
-					// Parse the date string (e.g. "2025-04-15T00:00:00")
-					var date = DateUtilities.ParseDateExact(collectionDate, "yyyy-MM-dd'T'HH:mm:ss");
-
-					var binDay = new BinDay
-					{
-						Date = date,
-						Address = address,
-						Bins = matchedBins,
-					};
-
-					binDays.Add(binDay);
+					continue;
 				}
+
+				var binDay = new BinDay
+				{
+					Date = DateUtilities.ParseDateInferringYear(collectionDate, "dddd d MMMM"),
+					Address = address,
+					Bins = ProcessingUtilities.GetMatchingBins(_binTypes, containerName),
+				};
+
+				binDays.Add(binDay);
 			}
 
 			var getBinDaysResponse = new GetBinDaysResponse
@@ -237,5 +236,49 @@ internal sealed partial class BristolCityCouncil : GovUkCollectorBase, ICollecto
 
 		// Throw exception for invalid request
 		throw new InvalidOperationException("Invalid client-side request.");
+	}
+
+	/// <summary>
+	/// Creates the client-side request for getting the form, which starts the session.
+	/// </summary>
+	/// <returns>The client-side request for the form.</returns>
+	private static ClientSideRequest CreateFormRequest()
+	{
+		return new ClientSideRequest
+		{
+			RequestId = 1,
+			Url = _formUrl,
+			Method = "GET",
+			Headers = new()
+			{
+				{ "user-agent", Constants.UserAgent },
+			},
+		};
+	}
+
+	/// <summary>
+	/// Creates the client-side request for submitting a step of the form, using the session from the form's response.
+	/// </summary>
+	/// <param name="step">The form step to submit.</param>
+	/// <param name="clientSideResponse">The client-side response for the form.</param>
+	/// <param name="formData">The form fields to submit.</param>
+	/// <returns>The client-side request for the form step.</returns>
+	private static ClientSideRequest CreateFormSubmission(string step, ClientSideResponse clientSideResponse, Dictionary<string, string> formData)
+	{
+		formData.Add("_csrf", CsrfTokenRegex().Match(clientSideResponse.Content).Groups["csrfToken"].Value);
+
+		return new ClientSideRequest
+		{
+			RequestId = 2,
+			Url = $"{_formUrl}/{step}",
+			Method = "POST",
+			Headers = new()
+			{
+				{ "user-agent", Constants.UserAgent },
+				{ "content-type", Constants.FormUrlEncoded },
+				{ "cookie", ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(clientSideResponse.Headers["set-cookie"]) },
+			},
+			Body = ProcessingUtilities.ConvertDictionaryToFormData(formData),
+		};
 	}
 }
