@@ -309,11 +309,13 @@ internal sealed class PlymouthCouncil : GovUkCollectorBase, ICollector
 		else if (clientSideResponse.RequestId == 4)
 		{
 			var responseJson = JsonDocument.Parse(clientSideResponse.Content).RootElement;
-			var rowsData = responseJson
-				.GetProperty("integration").GetProperty("transformed").GetProperty("rows_data");
 
+			// The council sometimes blocks this lookup, returning an error with no data. Its own page then
+			// carries on with the property's own UPRN, as it does for properties with no related UPRN
 			var collectiveUprn = address.Uid;
-			if (rowsData.ValueKind == JsonValueKind.Object && rowsData.TryGetProperty("0", out var firstRow))
+			if (responseJson.GetProperty("integration").TryGetProperty("transformed", out var transformed)
+				&& transformed.GetProperty("rows_data") is { ValueKind: JsonValueKind.Object } rowsData
+				&& rowsData.TryGetProperty("0", out var firstRow))
 			{
 				var relatedUprn = firstRow.GetProperty("collectiveRelatedUPRN").GetString();
 				if (!string.IsNullOrEmpty(relatedUprn))
