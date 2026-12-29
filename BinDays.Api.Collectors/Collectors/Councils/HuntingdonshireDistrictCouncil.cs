@@ -37,25 +37,39 @@ internal sealed class HuntingdonshireDistrictCouncil : GovUkCollectorBase, IColl
 		{
 			Name = "General Waste",
 			Colour = BinColour.Black,
-			Keys = [ "Normal Waste" ],
+			Keys = [ "\"Refuse\"" ],
+		},
+		new()
+		{
+			Name = "General Waste",
+			Colour = BinColour.Blue,
+			Keys = [ "\"Refuse (Sacks)\"" ],
+			Type = BinType.Sack,
 		},
 		new()
 		{
 			Name = "Recycling",
 			Colour = BinColour.Blue,
-			Keys = [ "Recycling" ],
+			Keys = [ "\"Recycling\"" ],
+		},
+		new()
+		{
+			Name = "Recycling",
+			Colour = BinColour.Green,
+			Keys = [ "\"Recycling (Sacks)\"" ],
+			Type = BinType.Box,
 		},
 		new()
 		{
 			Name = "Garden Waste",
 			Colour = BinColour.Green,
-			Keys = [ "Garden Waste" ],
+			Keys = [ "\"Garden\"" ],
 		},
 		new()
 		{
 			Name = "Food Waste",
 			Colour = BinColour.Grey,
-			Keys = [ "Food Waste" ],
+			Keys = [ "\"Food\"" ],
 			Type = BinType.Caddy,
 		},
 	];
@@ -130,7 +144,7 @@ internal sealed class HuntingdonshireDistrictCouncil : GovUkCollectorBase, IColl
 		// Prepare client-side request for getting bin days
 		if (clientSideResponse == null)
 		{
-			var requestUrl = $"https://servicelayer3c.azure-api.net/wastecalendar/calendar/ical/{address.Uid!}?authority={_authority}";
+			var requestUrl = $"https://servicelayer3c.azure-api.net/wastecalendar/collection/search/{address.Uid!}/?authority={_authority}";
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
@@ -148,66 +162,29 @@ internal sealed class HuntingdonshireDistrictCouncil : GovUkCollectorBase, IColl
 		// Process bin days from response
 		else if (clientSideResponse.RequestId == 1)
 		{
-			var lines = clientSideResponse.Content.Split('\n');
-			var summary = string.Empty;
-			var dateString = string.Empty;
+			using var collectionsJson = JsonDocument.Parse(clientSideResponse.Content);
+			var rawCollections = collectionsJson.RootElement.GetProperty("collections").EnumerateArray();
 
-			// Iterate through each line, and create bin day objects from each event
+			// Iterate through each collection, and create a new bin day object for each round
 			var binDays = new List<BinDay>();
-			foreach (var line in lines)
+			foreach (var rawCollection in rawCollections)
 			{
-				var trimmedLine = line.TrimEnd('\r');
+				var date = DateUtilities.ParseDateExact(rawCollection.GetProperty("date").GetString()![..10], "yyyy-MM-dd");
 
-				if (trimmedLine == "BEGIN:VEVENT")
+				foreach (var rawRoundType in rawCollection.GetProperty("roundTypes").EnumerateArray())
 				{
-					summary = string.Empty;
-					dateString = string.Empty;
-					continue;
+					// Match with the quotes included, so that "Refuse" doesn't also match "Refuse (Sacks)"
+					var matchedBinTypes = ProcessingUtilities.GetMatchingBins(_binTypes, rawRoundType.GetRawText());
+
+					var binDay = new BinDay
+					{
+						Date = date,
+						Address = address,
+						Bins = matchedBinTypes,
+					};
+
+					binDays.Add(binDay);
 				}
-
-				if (trimmedLine.StartsWith("SUMMARY:", StringComparison.Ordinal))
-				{
-					summary = trimmedLine["SUMMARY:".Length..].Trim();
-					continue;
-				}
-
-				if (trimmedLine.StartsWith("DTSTART", StringComparison.Ordinal))
-				{
-					var dateValue = trimmedLine[(trimmedLine.LastIndexOf(':') + 1)..];
-					dateString = dateValue[..8];
-					continue;
-				}
-
-				if (trimmedLine != "END:VEVENT")
-				{
-					continue;
-				}
-
-				if (string.IsNullOrWhiteSpace(summary))
-				{
-					throw new InvalidOperationException("Missing summary in iCal event.");
-				}
-
-				if (string.IsNullOrWhiteSpace(dateString))
-				{
-					throw new InvalidOperationException("Missing date in iCal event.");
-				}
-
-				var matchedBins = ProcessingUtilities.GetMatchingBins(_binTypes, summary);
-				if (matchedBins.Count == 0)
-				{
-					throw new InvalidOperationException($"No matching bin type found for iCal summary: {summary}.");
-				}
-
-				var date = DateUtilities.ParseDateExact(dateString, "yyyyMMdd");
-				var binDay = new BinDay
-				{
-					Date = date,
-					Address = address,
-					Bins = matchedBins,
-				};
-
-				binDays.Add(binDay);
 			}
 
 			var getBinDaysResponse = new GetBinDaysResponse
