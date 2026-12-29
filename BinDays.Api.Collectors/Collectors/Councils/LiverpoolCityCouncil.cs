@@ -77,6 +77,12 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 	[GeneratedRegex(@"(?<=\d)(st|nd|rd|th)")]
 	private static partial Regex CollectionDateRegex();
 
+	/// <summary>
+	/// Regex for the dates between which green bins aren't collected, from the hidden fields on the council's page.
+	/// </summary>
+	[GeneratedRegex(@"name=""GreenBin(?<field>From|To)Date"" type=""hidden"" value=""(?<date>[^""]*)""")]
+	private static partial Regex GreenBinBreakRegex();
+
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -137,14 +143,35 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 	/// <inheritdoc/>
 	public GetBinDaysResponse GetBinDays(Address address, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for getting bin days
+		// Prepare client-side request for getting the dates of the green bin winter break
 		if (clientSideResponse == null)
 		{
-			var requestUrl = $"https://www.liverpool.gov.uk/Bins/BinDatesTable?UPRN={address.Uid}&HideGreenBin=False";
-
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
+				Url = "https://www.liverpool.gov.uk/bins-and-recycling/bin-collections/",
+				Method = "GET",
+			};
+
+			var getBinDaysResponse = new GetBinDaysResponse
+			{
+				NextClientSideRequest = clientSideRequest
+			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for getting bin days
+		else if (clientSideResponse.RequestId == 1)
+		{
+			// Green bin dates are only left out during the winter break when the break's dates are sent
+			var breakDates = GreenBinBreakRegex().Matches(clientSideResponse.Content)
+				.ToDictionary(match => match.Groups["field"].Value, match => Uri.EscapeDataString(match.Groups["date"].Value));
+
+			var requestUrl = $"https://www.liverpool.gov.uk/Bins/BinDatesTable?UPRN={address.Uid}&HideGreenBin=False&GreenBinFromDate={breakDates["From"]}&GreenBinToDate={breakDates["To"]}";
+
+			var clientSideRequest = new ClientSideRequest
+			{
+				RequestId = 2,
 				Url = requestUrl,
 				Method = "GET",
 			};
@@ -157,7 +184,7 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 			return getBinDaysResponse;
 		}
 		// Process bin days from response
-		else if (clientSideResponse.RequestId == 1)
+		else if (clientSideResponse.RequestId == 2)
 		{
 			// Get bin collections from response
 			var rawBinCollections = BinCollectionsRegex().Matches(clientSideResponse.Content);

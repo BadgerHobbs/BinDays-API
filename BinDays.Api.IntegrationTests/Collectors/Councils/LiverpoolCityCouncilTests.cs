@@ -23,6 +23,7 @@ public class LiverpoolCityCouncilTests
 	[InlineData("L8 2TG")]
 	[InlineData("L3 8PH")]
 	[InlineData("L15 2HF", "38140378", 1)]
+	[InlineData("L18 3HL", "38061343", 1)]
 	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
