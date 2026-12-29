@@ -56,7 +56,7 @@ internal sealed partial class CheshireEastCouncil : GovUkCollectorBase, ICollect
 		{
 			Name = "Food waste",
 			Colour = BinColour.Green,
-			Keys = [ "Kerbside Caddy" ],
+			Keys = [ "Kerbside Caddy", "Small FOOD" ],
 			Type = BinType.Caddy,
 		},
 	];

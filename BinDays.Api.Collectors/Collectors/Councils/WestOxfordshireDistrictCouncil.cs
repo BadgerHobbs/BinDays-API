@@ -353,6 +353,12 @@ internal sealed partial class WestOxfordshireDistrictCouncil : GovUkCollectorBas
 					var service = row.GetProperty("col1").GetString()!;
 					var dateString = row.GetProperty("col2").GetString()!;
 
+					// Garden bins can point to a separate calendar instead of giving a date
+					if (dateString == "See Collection Calendar")
+					{
+						continue;
+					}
+
 					var date = DateUtilities.ParseRelativeDateOrInferYear(dateString, "ddd, d MMMM");
 
 					var matchedBins = ProcessingUtilities.GetMatchingBins(_binTypes, service);

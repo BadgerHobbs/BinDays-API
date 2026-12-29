@@ -20,6 +20,7 @@ public class BroxtoweBoroughCouncilTests
 
 	[Theory]
 	[InlineData("NG16 2NB", 1)]
+	[InlineData("NG16 1FL")]
 	[InlineData("NG16 2NB", 0, "U100031330592", 2)]
 	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{

@@ -56,6 +56,13 @@ internal sealed partial class BroxtoweBoroughCouncil : GovUkCollectorBase, IColl
 			Colour = BinColour.Black,
 			Keys = [ "BLACK" ],
 		},
+		new()
+		{
+			Name = "Food Waste",
+			Colour = BinColour.Black,
+			Keys = [ "Food Caddy" ],
+			Type = BinType.Caddy,
+		},
 	];
 
 	/// <summary>

@@ -83,6 +83,12 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 	[GeneratedRegex(@"name=""GreenBin(?<field>From|To)Date"" type=""hidden"" value=""(?<date>[^""]*)""")]
 	private static partial Regex GreenBinBreakRegex();
 
+	/// <summary>
+	/// Regex for the communal bins table, which gives how often bins are collected but no dates.
+	/// </summary>
+	[GeneratedRegex(@"<caption>Your communal bin collections:</caption>.*?</table>", RegexOptions.Singleline)]
+	private static partial Regex CommunalBinsRegex();
+
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
@@ -186,8 +192,9 @@ internal sealed partial class LiverpoolCityCouncil : GovUkCollectorBase, ICollec
 		// Process bin days from response
 		else if (clientSideResponse.RequestId == 2)
 		{
-			// Get bin collections from response
-			var rawBinCollections = BinCollectionsRegex().Matches(clientSideResponse.Content);
+			// Get bin collections from response, leaving out communal bins as they have no dates
+			var datedCollections = CommunalBinsRegex().Replace(clientSideResponse.Content, string.Empty);
+			var rawBinCollections = BinCollectionsRegex().Matches(datedCollections);
 
 			// Iterate through each bin collection, and create a new bin day object
 			var binDays = new List<BinDay>();
