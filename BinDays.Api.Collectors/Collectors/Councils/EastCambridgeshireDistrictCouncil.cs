@@ -41,6 +41,13 @@ internal sealed partial class EastCambridgeshireDistrictCouncil : GovUkCollector
 		},
 		new()
 		{
+			Name = "Household Waste",
+			Colour = BinColour.Purple,
+			Keys = [ "PURPLE BAGS" ],
+			Type = BinType.Bag,
+		},
+		new()
+		{
 			Name = "Recycling",
 			Colour = BinColour.Blue,
 			Keys = [ "RECYCLING BIN" ],
