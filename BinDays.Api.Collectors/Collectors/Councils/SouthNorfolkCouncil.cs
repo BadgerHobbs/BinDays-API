@@ -6,7 +6,6 @@ using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Net;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -66,9 +65,20 @@ internal sealed partial class SouthNorfolkCouncil : GovUkCollectorBase, ICollect
 	private const string _baseUrl = "https://collections-southnorfolk.azurewebsites.net";
 
 	/// <summary>
-	/// Regex for extracting address details from the HTML response.
+	/// The URL for the address search, as the collection service's own search stops at 35 addresses.
 	/// </summary>
-	[GeneratedRegex(@"data-address='(?<address>[^']+?)'\s+data-uprn='(?<uprn>[^']+)'", RegexOptions.Singleline)]
+	private const string _addressSearchUrl = "https://area.southnorfolkandbroadland.gov.uk/FindAddress";
+
+	/// <summary>
+	/// Regex for the request verification token.
+	/// </summary>
+	[GeneratedRegex(@"<input name=""__RequestVerificationToken"" type=""hidden"" value=""(?<token>[^""]+)"" />")]
+	private static partial Regex TokenRegex();
+
+	/// <summary>
+	/// Regex for South Norfolk addresses (authority 2630), as the search also covers Broadland.
+	/// </summary>
+	[GeneratedRegex(@"<option value=""0*(?<uprn>\d+);[^""]*;2630"">(?<address>[^<]+)</option>")]
 	private static partial Regex AddressRegex();
 
 	/// <summary>
@@ -98,13 +108,13 @@ internal sealed partial class SouthNorfolkCouncil : GovUkCollectorBase, ICollect
 	/// <inheritdoc/>
 	public GetAddressesResponse GetAddresses(string postcode, ClientSideResponse? clientSideResponse)
 	{
-		// Prepare client-side request for loading the calendar page
+		// Prepare client-side request for getting the token
 		if (clientSideResponse == null)
 		{
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{_baseUrl}/calendar.aspx",
+				Url = _addressSearchUrl,
 				Method = "GET",
 			};
 
@@ -115,29 +125,29 @@ internal sealed partial class SouthNorfolkCouncil : GovUkCollectorBase, ICollect
 
 			return getAddressesResponse;
 		}
-		// Prepare client-side request for fetching addresses
+		// Prepare client-side request for getting addresses
 		else if (clientSideResponse.RequestId == 1)
 		{
+			var token = TokenRegex().Match(clientSideResponse.Content).Groups["token"].Value;
+
 			var setCookieHeader = clientSideResponse.Headers["set-cookie"];
 			var requestCookies = ProcessingUtilities.ParseSetCookieHeaderForRequestCookie(setCookieHeader);
 
-			var requestBody = JsonSerializer.Serialize(new
+			var requestBody = ProcessingUtilities.ConvertDictionaryToFormData(new()
 			{
-				functionHashData = $"SearchForProp#CalendarSearch##{postcode}#####",
-				fky = "getCal",
-				url = $"{_baseUrl}/calendar.aspx",
+				{ "Postcode", postcode },
+				{ "__RequestVerificationToken", token },
 			});
 
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 2,
-				Url = $"{_baseUrl}/GetData.aspx/GetCalInfo",
+				Url = _addressSearchUrl,
 				Method = "POST",
 				Headers = new()
 				{
 					{ "user-agent", Constants.UserAgent },
-					{ "content-type", Constants.ApplicationJson },
-					{ "x-requested-with", Constants.XmlHttpRequest },
+					{ "content-type", Constants.FormUrlEncoded },
 					{ "cookie", requestCookies },
 				},
 				Body = requestBody,
@@ -150,33 +160,20 @@ internal sealed partial class SouthNorfolkCouncil : GovUkCollectorBase, ICollect
 
 			return getAddressesResponse;
 		}
-		// Process addresses from the JSON response
+		// Process addresses from response
 		else if (clientSideResponse.RequestId == 2)
 		{
-			using var outerDocument = JsonDocument.Parse(clientSideResponse.Content);
-			var encodedContent = outerDocument.RootElement.GetProperty("d").GetString()!;
-
-			using var innerDocument = JsonDocument.Parse(encodedContent);
-			var addressesHtml = innerDocument.RootElement.GetProperty("HTML").GetString()!;
-
-			var rawAddresses = AddressRegex().Matches(addressesHtml)!;
+			var rawAddresses = AddressRegex().Matches(clientSideResponse.Content)!;
 
 			// Iterate through each address, and create a new address object
 			var addresses = new List<Address>();
 			foreach (Match rawAddress in rawAddresses)
 			{
-				var uprn = rawAddress.Groups["uprn"].Value;
-
-				if (string.IsNullOrWhiteSpace(uprn))
-				{
-					continue;
-				}
-
 				var address = new Address
 				{
-					Property = rawAddress.Groups["address"].Value.Trim(),
+					Property = WebUtility.HtmlDecode(rawAddress.Groups["address"].Value).Trim(),
 					Postcode = postcode,
-					Uid = uprn,
+					Uid = rawAddress.Groups["uprn"].Value,
 				};
 
 				addresses.Add(address);
