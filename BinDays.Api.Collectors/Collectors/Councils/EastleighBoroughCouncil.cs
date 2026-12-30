@@ -5,6 +5,7 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -72,6 +73,12 @@ internal sealed partial class EastleighBoroughCouncil : GovUkCollectorBase, ICol
 	private static partial Regex AddressRegex();
 
 	/// <summary>
+	/// Regex for the number of pages of search results, only present when there is more than one.
+	/// </summary>
+	[GeneratedRegex(@"title=""Go to page \d+ of (?<total>\d+) pages""")]
+	private static partial Regex PageCountRegex();
+
+	/// <summary>
 	/// Regex for bin days from the details list rows.
 	/// </summary>
 	[GeneratedRegex(@"<dt>\s*(?<service>[^<]+?)\s*</dt>\s*<dd>\s*<time datetime=""(?<date>\d{4}-\d{2}-\d{2})""", RegexOptions.Singleline)]
@@ -114,13 +121,31 @@ internal sealed partial class EastleighBoroughCouncil : GovUkCollectorBase, ICol
 
 			return getAddressesResponse;
 		}
-		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		// Process addresses from response, following pagination as required
+		else if (clientSideResponse.RequestId >= 2)
 		{
 			var rawAddresses = AddressRegex().Matches(clientSideResponse.Content)!;
 
-			// Iterate through each address, and create a new address object
 			var addresses = new List<Address>();
+
+			// Restore addresses accumulated from previous pages
+			if (clientSideResponse.Options.Metadata.TryGetValue("addresses", out var accumulatedAddresses))
+			{
+				// Iterate through each accumulated address, and restore it
+				foreach (var entry in accumulatedAddresses.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+				{
+					var parts = entry.Split('|', 2);
+
+					addresses.Add(new Address
+					{
+						Property = parts[1],
+						Postcode = postcode,
+						Uid = parts[0],
+					});
+				}
+			}
+
+			// Iterate through each address, and create a new address object
 			foreach (Match rawAddress in rawAddresses)
 			{
 				var address = new Address
@@ -131,6 +156,42 @@ internal sealed partial class EastleighBoroughCouncil : GovUkCollectorBase, ICol
 				};
 
 				addresses.Add(address);
+			}
+
+			// Each page after the first is one request later, as the first page is request 2
+			var currentPage = clientSideResponse.RequestId - 1;
+			var pageCountMatch = PageCountRegex().Match(clientSideResponse.Content);
+
+			// Request the next page of results if there is one
+			if (pageCountMatch.Success && currentPage < int.Parse(pageCountMatch.Groups["total"].Value, CultureInfo.InvariantCulture))
+			{
+				// Iterate through each address, and serialize it to carry forward to the next page
+				var serializedAddresses = new List<string>();
+				foreach (var address in addresses)
+				{
+					serializedAddresses.Add($"{address.Uid}|{address.Property}");
+				}
+
+				var nextPageClientSideRequest = new ClientSideRequest
+				{
+					RequestId = clientSideResponse.RequestId + 1,
+					Url = $"{_collectionDatesUrl}?Filters.PostalCode={postcode}&Submit=Search&page={currentPage + 1}",
+					Method = "GET",
+					Options = new ClientSideOptions
+					{
+						Metadata =
+						{
+							{ "addresses", string.Join("\n", serializedAddresses) },
+						},
+					},
+				};
+
+				var nextPageResponse = new GetAddressesResponse
+				{
+					NextClientSideRequest = nextPageClientSideRequest,
+				};
+
+				return nextPageResponse;
 			}
 
 			var getAddressesResponse = new GetAddressesResponse
