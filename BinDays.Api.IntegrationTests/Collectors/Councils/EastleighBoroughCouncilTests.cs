@@ -20,14 +20,16 @@ public class EastleighBoroughCouncilTests
 
 	[Theory]
 	[InlineData("SO50 7HT")]
-	[InlineData("SO50 7HT", "10094384835", 1)]
-	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
+	[InlineData("SO50 7HT", 45)]
+	[InlineData("SO50 7HT", 0, "10094384835", 1)]
+	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
 			_client,
 			postcode,
 			_govUkId,
 			_outputHelper,
+			addressIndex,
 			pinnedUid: pinnedUid,
 			pinnedVersion: pinnedVersion
 		);

@@ -20,14 +20,16 @@ public class WestOxfordshireDistrictCouncilTests
 
 	[Theory]
 	[InlineData("OX28 5BA")]
-	[InlineData("OX28 5BA", "a0K0X00000FC9SGUA1", 1)]
-	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
+	[InlineData("OX18 1EN", 51)]
+	[InlineData("OX28 5BA", 0, "a0K0X00000FC9SGUA1", 1)]
+	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
 			_client,
 			postcode,
 			_govUkId,
 			_outputHelper,
+			addressIndex,
 			pinnedUid: pinnedUid,
 			pinnedVersion: pinnedVersion
 		);

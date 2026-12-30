@@ -20,14 +20,17 @@ public class GlasgowCityCouncilTests
 
 	[Theory]
 	[InlineData("G44 5LA")]
-	[InlineData("G44 5LA", "ctl00$Application$Addresses$Select0", 1)]
-	public async Task GetBinDaysTest(string postcode, string? pinnedUid = null, int? pinnedVersion = null)
+	[InlineData("G33 4UW", 34)]
+	[InlineData("G44 5LA", 0, "ctl00$Application$Addresses$Select0", 1)]
+	[InlineData("G33 4UW", 0, "ctl00$Application$Addresses$Select17", 1)]
+	public async Task GetBinDaysTest(string postcode, int addressIndex = 0, string? pinnedUid = null, int? pinnedVersion = null)
 	{
 		await TestSteps.EndToEnd(
 			_client,
 			postcode,
 			_govUkId,
 			_outputHelper,
+			addressIndex,
 			pinnedUid: pinnedUid,
 			pinnedVersion: pinnedVersion
 		);

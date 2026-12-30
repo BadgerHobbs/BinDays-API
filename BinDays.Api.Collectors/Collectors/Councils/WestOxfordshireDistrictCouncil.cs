@@ -97,7 +97,7 @@ internal sealed partial class WestOxfordshireDistrictCouncil : GovUkCollectorBas
 						{
 							objectApiName = "Case",
 							fieldApiName = "Property__c",
-							pageSize = 50,
+							pageSize = 100,
 							q = postcode,
 							searchType = "TypeAhead",
 							body = new

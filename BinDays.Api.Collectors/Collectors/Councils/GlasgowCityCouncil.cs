@@ -5,6 +5,7 @@ using BinDays.Api.Collectors.Models;
 using BinDays.Api.Collectors.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 
@@ -70,6 +71,16 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 	/// The address search URL.
 	/// </summary>
 	private const string _addressSearchUrl = "https://onlineservices.glasgow.gov.uk/forms/refuseandrecyclingcalendar/AddressSearch.aspx";
+
+	/// <summary>
+	/// The number of addresses on each page of the search results.
+	/// </summary>
+	private const int _addressesPerPage = 16;
+
+	/// <summary>
+	/// The prefix of the event targets for the search results, which end with an address index or a page number.
+	/// </summary>
+	private const string _resultsEventTargetPrefix = "ctl00$Application$Addresses$";
 
 	/// <summary>
 	/// Regex for extracting hidden form fields.
@@ -148,13 +159,31 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 
 			return getAddressesResponse;
 		}
-		// Process addresses from response
-		else if (clientSideResponse.RequestId == 2)
+		// Process addresses from response, following pagination as required
+		else if (clientSideResponse.RequestId >= 2)
 		{
 			var rawAddresses = AddressRegex().Matches(clientSideResponse.Content)!;
 
-			// Iterate through each address, and create a new address object
 			var addresses = new List<Address>();
+
+			// Restore addresses accumulated from previous pages
+			if (clientSideResponse.Options.Metadata.TryGetValue("addresses", out var accumulatedAddresses))
+			{
+				// Iterate through each accumulated address, and restore it
+				foreach (var entry in accumulatedAddresses.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+				{
+					var parts = entry.Split('|', 2);
+
+					addresses.Add(new Address
+					{
+						Property = parts[1],
+						Postcode = postcode,
+						Uid = parts[0],
+					});
+				}
+			}
+
+			// Iterate through each address, and create a new address object
 			foreach (Match rawAddress in rawAddresses)
 			{
 				var address = new Address
@@ -165,6 +194,37 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 				};
 
 				addresses.Add(address);
+			}
+
+			// The first page is request 2, so the page after this one has the same number as this request
+			var nextPageEventTarget = $"{_resultsEventTargetPrefix}Page{clientSideResponse.RequestId}";
+
+			// Request the next page of results if there is a link to it
+			if (clientSideResponse.Content.Contains($"{nextPageEventTarget}&#39;", StringComparison.Ordinal))
+			{
+				// Iterate through each address, and serialize it to carry forward to the next page
+				var serializedAddresses = new List<string>();
+				foreach (var address in addresses)
+				{
+					serializedAddresses.Add($"{address.Uid}|{address.Property}");
+				}
+
+				var nextPageClientSideRequest = CreatePostBackRequest(
+					clientSideResponse.RequestId + 1,
+					nextPageEventTarget,
+					clientSideResponse.Content,
+					new()
+					{
+						{ "addresses", string.Join("\n", serializedAddresses) },
+					}
+				);
+
+				var nextPageResponse = new GetAddressesResponse
+				{
+					NextClientSideRequest = nextPageClientSideRequest,
+				};
+
+				return nextPageResponse;
 			}
 
 			var getAddressesResponse = new GetAddressesResponse
@@ -213,31 +273,27 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 
 			return getBinDaysResponse;
 		}
-		// Prepare client-side request for selecting the address
-		else if (clientSideResponse.RequestId == 2)
+		// Prepare client-side request for opening the page of results the address is on, as it can only be selected from there
+		else if (clientSideResponse.RequestId == 2 && GetResultsPage(address.Uid!) > 1)
 		{
-			var viewState = GetHiddenFieldValue(clientSideResponse.Content, "__VIEWSTATE");
-			var eventValidation = GetHiddenFieldValue(clientSideResponse.Content, "__EVENTVALIDATION");
+			var clientSideRequest = CreatePostBackRequest(
+				3,
+				$"{_resultsEventTargetPrefix}Page{GetResultsPage(address.Uid!)}",
+				clientSideResponse.Content,
+				[]
+			);
 
-			var requestBody = ProcessingUtilities.ConvertDictionaryToFormData(new()
+			var getBinDaysResponse = new GetBinDaysResponse
 			{
-				{ "__EVENTTARGET", address.Uid! },
-				{ "__VIEWSTATE", viewState },
-				{ "__EVENTVALIDATION", eventValidation },
-			});
-
-			var clientSideRequest = new ClientSideRequest
-			{
-				RequestId = 3,
-				Url = _addressSearchUrl,
-				Method = "POST",
-				Headers = new()
-				{
-					{ "user-agent", Constants.UserAgent },
-					{ "content-type", Constants.FormUrlEncoded },
-				},
-				Body = requestBody,
+				NextClientSideRequest = clientSideRequest,
 			};
+
+			return getBinDaysResponse;
+		}
+		// Prepare client-side request for selecting the address
+		else if (clientSideResponse.RequestId is 2 or 3)
+		{
+			var clientSideRequest = CreatePostBackRequest(4, address.Uid!, clientSideResponse.Content, []);
 
 			var getBinDaysResponse = new GetBinDaysResponse
 			{
@@ -247,7 +303,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Process current month calendar and prepare next month request
-		else if (clientSideResponse.RequestId == 3)
+		else if (clientSideResponse.RequestId == 4)
 		{
 			var uprn = UprnRegex().Match(clientSideResponse.Content).Groups["uprn"].Value;
 			var nextMonthArg = NextMonthArgRegex().Match(clientSideResponse.Content).Groups["arg"].Value;
@@ -273,7 +329,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 
 			var clientSideRequest = new ClientSideRequest
 			{
-				RequestId = 4,
+				RequestId = 5,
 				Url = $"https://onlineservices.glasgow.gov.uk/forms/refuseandrecyclingcalendar/CollectionsCalendar.aspx?UPRN={uprn}",
 				Method = "POST",
 				Headers = new()
@@ -299,7 +355,7 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 			return getBinDaysResponse;
 		}
 		// Process next month calendar and combine with current month bin days
-		else if (clientSideResponse.RequestId == 4)
+		else if (clientSideResponse.RequestId == 5)
 		{
 			// Decode current month entries from metadata ("date=image;date=image;...")
 			var previousEntries = new List<(string Date, string Image)>();
@@ -382,6 +438,48 @@ internal sealed partial class GlasgowCityCouncil : GovUkCollectorBase, ICollecto
 		};
 
 		return clientSideRequest;
+	}
+
+	/// <summary>
+	/// Creates a client-side request that follows a link in the address search results.
+	/// </summary>
+	private static ClientSideRequest CreatePostBackRequest(int requestId, string eventTarget, string content, Dictionary<string, string> metadata)
+	{
+		var requestBody = ProcessingUtilities.ConvertDictionaryToFormData(new()
+		{
+			{ "__EVENTTARGET", eventTarget },
+			{ "__VIEWSTATE", GetHiddenFieldValue(content, "__VIEWSTATE") },
+			{ "__EVENTVALIDATION", GetHiddenFieldValue(content, "__EVENTVALIDATION") },
+		});
+
+		var clientSideRequest = new ClientSideRequest
+		{
+			RequestId = requestId,
+			Url = _addressSearchUrl,
+			Method = "POST",
+			Headers = new()
+			{
+				{ "user-agent", Constants.UserAgent },
+				{ "content-type", Constants.FormUrlEncoded },
+			},
+			Body = requestBody,
+			Options = new ClientSideOptions
+			{
+				Metadata = metadata,
+			},
+		};
+
+		return clientSideRequest;
+	}
+
+	/// <summary>
+	/// Gets the page of search results an address is on. The Uid ends with the address's index across all pages.
+	/// </summary>
+	private static int GetResultsPage(string uid)
+	{
+		var index = int.Parse(uid[$"{_resultsEventTargetPrefix}Select".Length..], CultureInfo.InvariantCulture);
+
+		return (index / _addressesPerPage) + 1;
 	}
 
 	/// <summary>
