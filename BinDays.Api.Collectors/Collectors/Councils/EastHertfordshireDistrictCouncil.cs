@@ -72,6 +72,11 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 	private const string _baseUrl = "https://eastherts-self.achieveservice.com";
 
 	/// <summary>
+	/// URL of the council's bin collection days form.
+	/// </summary>
+	private const string _formUrl = $"{_baseUrl}/en/AchieveForms/?form_uri=sandbox-publish://AF-Process-98782935-6101-4962-9a55-5923e76057b6/AF-Stage-dcd0ec18-dfb4-496a-a266-bd8fadaa28a7/definition.json";
+
+	/// <summary>
 	/// Regex to remove ordinal suffixes from date strings.
 	/// </summary>
 	[GeneratedRegex(@"(?<=\d)(st|nd|rd|th)")]
@@ -86,7 +91,7 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{_baseUrl}/service/Bins___When_are_my_Bin_Collection_days",
+				Url = _formUrl,
 				Method = "GET",
 			};
 
@@ -191,7 +196,7 @@ internal sealed partial class EastHertfordshireDistrictCouncil : GovUkCollectorB
 			var clientSideRequest = new ClientSideRequest
 			{
 				RequestId = 1,
-				Url = $"{_baseUrl}/service/Bins___When_are_my_Bin_Collection_days",
+				Url = _formUrl,
 				Method = "GET",
 			};
 
